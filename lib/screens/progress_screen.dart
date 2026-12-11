@@ -12,7 +12,7 @@ import 'calendar_screen.dart';
 import 'habit_detail_screen.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/ask_chat.dart';
-import '../widgets/focus_settings.dart';
+import '../widgets/screen_time.dart';
 import '../widgets/review_practice.dart';
 
 /// Weekly practice and return history, with optional streak and grid views.
@@ -39,7 +39,7 @@ class ProgressScreen extends StatelessWidget {
             ExpansionTile(title: const Text('30-day overview'), children: [ProgressGrid(state: state, today: today)]),
             const SizedBox(height: 12),
             CalendarEntryCard(state: state),
-            ScreenTimeCard(state: state),
+            const ScreenTimeCard(),
           ],
         );
       },

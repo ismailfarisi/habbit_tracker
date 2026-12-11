@@ -41,8 +41,6 @@ const aiSettings = {
   'sunnahDuha': 'bool: show Duha prayer',
   'sunnahWitr': 'bool: show Witr prayer',
   'taraweeh': 'bool',
-  'focusSleep': 'bool: block chosen apps at sleep time',
-  'focusStrict': 'bool: no "5 more minutes" on the app pause',
   'freezesPerMonth': 'int: streak freezes per month (0-4)',
 };
 

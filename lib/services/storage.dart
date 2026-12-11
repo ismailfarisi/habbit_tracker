@@ -235,12 +235,7 @@ class Storage {
         section = key;
         return j.containsKey(key) ? (j[key] as List).cast<Map<String, dynamic>>() : [];
       }
-      final rawSettings = j['settings'] as Map<String, dynamic>;
-      final settings = Settings.fromJson(rawSettings);
-      final apps = rawSettings['focusApps'] as List?;
-      if (apps != null && apps.length != settings.focusApps.length) {
-        throw const FormatException('Invalid focus apps');
-      }
+      final settings = Settings.fromJson(j['settings'] as Map<String, dynamic>);
       final values = <String, String?>{_settingsKey: jsonEncode(settings.toJson())};
       section = 'logs';
       final logs = (j['logs'] as Map<String, dynamic>).map(

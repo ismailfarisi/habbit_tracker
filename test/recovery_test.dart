@@ -171,11 +171,6 @@ void main() {
     final before = {for (final key in prefs.getKeys()) key: prefs.get(key)};
     for (final invalid in [
       {
-        'settings': {
-          'focusApps': [false],
-        },
-      },
-      {
         'logs': {
           '2026-05-01': {
             'habits': {

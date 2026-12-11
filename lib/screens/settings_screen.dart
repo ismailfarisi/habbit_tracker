@@ -12,7 +12,6 @@ import '../services/backup_service.dart';
 import '../services/diagnostics.dart';
 import '../services/openrouter.dart';
 import '../services/openrouter_models.dart';
-import '../services/focus_guard.dart';
 import '../services/prayer_service.dart';
 import '../widgets/wake_permission_tile.dart';
 import 'reminders_screen.dart';
@@ -21,7 +20,7 @@ import '../services/storage.dart';
 import '../services/portable_backup.dart';
 import 'backup_dialogs.dart';
 import 'diagnostics_screen.dart';
-import '../widgets/focus_settings.dart';
+import '../widgets/screen_time.dart';
 import '../widgets/voice_settings.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/optional_setup.dart';
@@ -33,7 +32,7 @@ enum SettingsSection {
   prayers('Prayer times', Icons.mosque_outlined),
   islamic("Ramadan, Jumu'ah & sunnah", Icons.nightlight_outlined),
   reminders('Reminders', Icons.notifications_active_outlined),
-  focus('Focus & screen time', Icons.hourglass_bottom),
+  screenTime('Screen time', Icons.hourglass_bottom),
   money('Money', Icons.account_balance_wallet_outlined),
   general('Appearance & streaks', Icons.palette_outlined),
   voice('Voice', Icons.record_voice_over_outlined),
@@ -382,7 +381,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       SettingsSection.reminders: 'notification permission alerts alarms',
       SettingsSection.voice: 'whisper kokoro download microphone dictation audio tts private',
       SettingsSection.ai: 'api key coach model chat openrouter',
-      SettingsSection.focus: 'accessibility block screen time sleep apps',
+      SettingsSection.screenTime: 'focus screen time app timers limits digital wellbeing bedtime usage apps',
       SettingsSection.backup: 'restore export import recovery files',
       SettingsSection.diagnostics: 'counters errors report privacy',
       SettingsSection.general: 'dark light theme freeze',
@@ -420,10 +419,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ? (prayerTimesConfirmed(s) ? 'On · prayers ${s.prayerOffsetMin == 0 ? 'at prayer time' : '${s.prayerOffsetMin} min before'}' : 'On · prayer times need setup')
             : 'Off',
       ),
-      if (Theme.of(context).platform == TargetPlatform.android)
-        FocusDeviceStatus(builder: (device) => _entry(SettingsSection.focus, focusStatus(s, device)))
-      else
-        _entry(SettingsSection.focus, 'Set app limits and sleep hours with Screen Time'),
+      _entry(
+        SettingsSection.screenTime,
+        Theme.of(context).platform == TargetPlatform.android
+            ? 'App timers and bedtime with Digital Wellbeing'
+            : 'Set app limits and sleep hours with Screen Time',
+      ),
       _entry(SettingsSection.money, 'Currency ${state.finance.currency} · budgets, savings and zakat'),
       _header('App'),
       _entry(SettingsSection.general, 'Theme: ${s.themeMode[0].toUpperCase()}${s.themeMode.substring(1)} · ${s.freezesPerMonth} streak freezes a month'),
@@ -747,7 +748,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _reset(keepRecovery: false),
       ),
     ],
-    SettingsSection.focus => [FocusSettingsSection(state: state)],
+    SettingsSection.screenTime => [ScreenTimeSettingsSection(state: state)],
     SettingsSection.diagnostics => [
       SwitchListTile.adaptive(
         secondary: const Icon(Icons.monitor_heart_outlined),

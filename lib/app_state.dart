@@ -2,14 +2,12 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 
 import 'habits/habit.dart';
 import 'logic/stats.dart';
 import 'logic/tracking.dart' as tracking;
 import 'logic/tasks.dart';
 import 'models.dart';
-import 'services/focus_guard.dart';
 import 'services/home_widget_service.dart';
 import 'services/notification_service.dart';
 import 'services/reminders.dart';
@@ -97,7 +95,7 @@ class AppState extends ChangeNotifier implements TaskBackend {
   DayLog _mutableDay(DateTime d) => logs.putIfAbsent(dayKey(d), DayLog.new);
 
   // Finish an already-issued native update before clearing the widget,
-  // notifications and focus state. Queued work from an old generation expires.
+  // notifications and home widget. Queued work from an old generation expires.
   Future<void>? _reminderUpdates;
   bool _resetting = false;
 
@@ -119,11 +117,6 @@ class AppState extends ChangeNotifier implements TaskBackend {
   Future<void> _applyReminderState() async {
     await notifications.reschedule(settings, logs, trackedTasks, habits: trackedHabits, finance: finance);
     await HomeWidgetService.publish(settings, logs, habits: habits, tasks: tasks, goals: goals);
-    try {
-      await FocusGuard.instance.configure(settings);
-    } on PlatformException catch (e) {
-      debugPrint('Focus config not saved: $e');
-    }
   }
 
   Future<void> _commit({bool reschedule = true}) async {
@@ -653,7 +646,6 @@ class AppState extends ChangeNotifier implements TaskBackend {
       await _reminderUpdates;
       await notifications.clearAll();
       await HomeWidgetService.clear();
-      await ChannelFocusGuard.clearDeviceData();
       await storage.clearAll();
       settings = Settings();
       logs = {};
