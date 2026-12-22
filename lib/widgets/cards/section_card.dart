@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 /// The titled card every Today section is drawn in.
 class SectionCard extends StatelessWidget {
   final String title;
+  final EdgeInsetsGeometry padding;
 
   /// Shown in a tinted tile before the title.
   final String? emoji;
@@ -16,6 +17,7 @@ class SectionCard extends StatelessWidget {
     super.key,
     required this.title,
     this.emoji,
+    this.padding = const EdgeInsets.all(16),
     this.icon,
     this.trailing,
     this.onTitleTap,
@@ -41,18 +43,29 @@ class SectionCard extends StatelessWidget {
         ),
         const SizedBox(width: 12),
       ],
-      Flexible(child: Text(title, style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+      Flexible(child: Text(title, style: t.textTheme.titleMedium?.copyWith(fontSize: 18, fontWeight: FontWeight.w700))),
     ]);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: padding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              Expanded(child: onTitleTap == null ? heading : InkWell(onTap: onTitleTap, child: heading)),
-              ?trailing,
-            ]),
+            LayoutBuilder(builder: (context, constraints) {
+              final action = onTitleTap == null ? heading : InkWell(
+                onTap: onTitleTap, child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: heading),
+              );
+              if (trailing == null) return action;
+              if (constraints.maxWidth < 290 || MediaQuery.textScalerOf(context).scale(16) > 19) {
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  action, const SizedBox(height: 8), trailing!,
+                ]);
+              }
+              return Row(children: [
+                Expanded(child: action),
+                ConstrainedBox(constraints: BoxConstraints(maxWidth: constraints.maxWidth * .44), child: trailing!),
+              ]);
+            }),
             const SizedBox(height: 12),
             ...children,
           ],

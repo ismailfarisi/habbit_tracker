@@ -27,7 +27,7 @@ class TaskSections extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _section(context, "Today's tasks", today, now, empty: 'Nothing planned. Add a task or ask the coach.'),
+            _section(context, "Today's tasks", today, now, empty: 'No tasks today. Tap + to add one.'),
             if (upcoming.isNotEmpty) _section(context, 'Upcoming', upcoming, now, useOwnDate: true),
             if (repeating.isNotEmpty) _section(context, 'Routines', repeating, now),
             if (completed.isNotEmpty) _section(context, 'Completed', completed.take(20).toList(), now),
@@ -51,15 +51,23 @@ class TaskSections extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '$title${tasks.isEmpty ? '' : ' · ${tasks.length}'}',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-            ),
+            Row(children: [
+              Icon(empty != null ? Icons.task_alt_rounded : Icons.event_note_outlined,
+                color: Theme.of(context).colorScheme.primary, size: 21),
+              const SizedBox(width: 8),
+              Expanded(child: Text(
+                '$title${tasks.isEmpty ? '' : ' · ${tasks.length}'}',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, fontSize: 18),
+              )),
+              if (empty != null)
+                IconButton(tooltip: 'Create a task', icon: const Icon(Icons.add_rounded),
+                  onPressed: () => showTaskEditor(context, state)),
+            ]),
             if (tasks.isEmpty && empty != null)
               Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(empty))
             else
               for (final x in tasks)
-                TaskTile(state: state, task: x, day: useOwnDate && x.date != null ? DateTime.parse(x.date!) : now),
+                TaskTile(state: state, task: x, onTodayList: empty != null, day: useOwnDate && x.date != null ? DateTime.parse(x.date!) : now),
           ],
         ),
       ),

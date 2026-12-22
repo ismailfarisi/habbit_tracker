@@ -159,11 +159,15 @@ class _VoiceActivity extends StatelessWidget {
 ThemeData appTheme(Brightness b) {
   final dark = b == Brightness.dark;
   final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E), brightness: b).copyWith(
+    primary: dark ? const Color(0xFF8CE4CE) : const Color(0xFF00534F),
+    primaryContainer: dark ? const Color(0xFF16483F) : const Color(0xFFD2F3DF),
+    onPrimaryContainer: dark ? const Color(0xFFD2F3DF) : const Color(0xFF003C35),
+    onSurface: dark ? const Color(0xFFE7F4EE) : const Color(0xFF092C2D),
     tertiary: dark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
     onTertiary: dark ? const Color(0xFF3A2400) : Colors.white,
-    tertiaryContainer: dark ? const Color(0xFF3A2E14) : const Color(0xFFFEF3C7),
+    tertiaryContainer: dark ? const Color(0xFF3A2E14) : const Color(0xFFFFDFBF),
     onTertiaryContainer: dark ? const Color(0xFFFDE68A) : const Color(0xFF78350F),
-    surface: dark ? const Color(0xFF0B0F0E) : const Color(0xFFF2F5F4),
+    surface: dark ? const Color(0xFF0B0F0E) : const Color(0xFFFFF9F2),
     surfaceContainerLowest: dark ? const Color(0xFF070A09) : Colors.white,
     surfaceContainerLow: dark ? const Color(0xFF131A19) : Colors.white,
     surfaceContainer: dark ? const Color(0xFF182120) : const Color(0xFFEDF2F1),
@@ -200,7 +204,7 @@ ThemeData appTheme(Brightness b) {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        side: dark ? BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.25)) : BorderSide.none,
+        side: dark ? BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.25)) : const BorderSide(color: Color(0xffeee4d9)),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -242,14 +246,14 @@ ThemeData appTheme(Brightness b) {
       backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
-      titleTextStyle: text.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: scheme.onSurface),
+      titleTextStyle: text.titleLarge?.copyWith(fontSize: 26, fontWeight: FontWeight.w800, color: scheme.onSurface),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: dark ? scheme.surfaceContainerHigh : Colors.white,
       surfaceTintColor: Colors.transparent,
       indicatorColor: scheme.primaryContainer,
       elevation: 0,
-      height: 64,
+      height: 70,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => text.labelSmall?.copyWith(
           fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,

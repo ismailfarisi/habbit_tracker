@@ -47,7 +47,8 @@ CalendarDay calendarDay(AppState s, DateTime day, DateTime today) {
 class CalendarScreen extends StatefulWidget {
   final AppState state;
   final DateTime Function()? clock;
-  const CalendarScreen({super.key, required this.state, this.clock});
+  final DateTime? initialDay;
+  const CalendarScreen({super.key, required this.state, this.clock, this.initialDay});
 
   @override
   State<CalendarScreen> createState() => _CalendarScreenState();
@@ -55,7 +56,7 @@ class CalendarScreen extends StatefulWidget {
 
 class _CalendarScreenState extends State<CalendarScreen> {
   late DateTime _today = dateOnly((widget.clock ?? DateTime.now)());
-  late DateTime _selected = _today;
+  late DateTime _selected = dateOnly(widget.initialDay ?? _today);
   bool? _agendaChoice;
 
   void _shift(int delta, bool agenda) => setState(() {

@@ -74,6 +74,32 @@ void main() {
     expect(agent.activities['call1'], isNotEmpty);
   });
 
+  testWidgets('prompts append to an editable draft and never auto-send', (tester) async {
+    final s = await state();
+    final chat = AgUiChat(s);
+    addTearDown(chat.dispose);
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ChatScreen(state: s, chat: chat))));
+    final input = find.byKey(const Key('chat-input'));
+    await tester.enterText(input, 'Keep Friday free.');
+    await tester.pump();
+    await tester.tap(find.text('Plan my next week'));
+    await tester.pumpAndSettle();
+    expect(chat.draft, 'Keep Friday free.\nPlan my next week');
+    expect(chat.history, isEmpty);
+    expect(chat.busy, isFalse);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 540);
+    await tester.pumpAndSettle();
+    expect(input.hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('chat-send')).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const Key('chat-context')));
+    await tester.pumpAndSettle();
+    expect(find.text('Shared with OpenRouter'), findsOneWidget);
+  });
+
   testWidgets('Chat tab: tool card with Undo, streamed reply, history saved', (tester) async {
     late AppState s;
     await tester.runAsync(() async => s = await state());

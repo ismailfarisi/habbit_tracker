@@ -274,7 +274,8 @@ class TaskTile extends StatelessWidget {
   final Task task;
   final DateTime day;
   final DateTime? today;
-  const TaskTile({super.key, required this.state, required this.task, required this.day, this.today});
+  final bool onTodayList;
+  const TaskTile({super.key, required this.state, required this.task, required this.day, this.today, this.onTodayList = false});
 
   @override
   Widget build(BuildContext context) {
@@ -283,6 +284,9 @@ class TaskTile extends StatelessWidget {
     final overdue = isOverdue(task, day);
     final future = isForecastDay(day, today: today);
     final q = state.quranForTask(task, day, today: today);
+    final simple = onTodayList && !task.isRepeating && task.date == dayKey(day) &&
+        task.notes.isEmpty && q == null && state.sessionForTask(task, day, today: today) == null &&
+        !task.createdByAi && MediaQuery.textScalerOf(context).scale(16) < 20 && MediaQuery.sizeOf(context).width >= 350;
     final subtitle = [
       if (q != null) passageLabel(q.surah, q.from, q.to),
       if (state.sessionForTask(task, day, today: today) case final s?) 'Session ${s.$1}/${s.$2}: ${s.$3}',
@@ -292,20 +296,24 @@ class TaskTile extends StatelessWidget {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       dense: true,
-      leading: Checkbox.adaptive(value: done, onChanged: future ? null : (v) => state.setTaskDone(task, day, v ?? false)),
+      leading: Checkbox.adaptive(shape: onTodayList ? const CircleBorder() : null, value: done, onChanged: future ? null : (v) => state.setTaskDone(task, day, v ?? false)),
       title: Text(
         task.title,
         style: TextStyle(
+          fontSize: onTodayList ? 15 : null,
           decoration: done ? TextDecoration.lineThrough : null,
           color: done ? c.onSurfaceVariant : null,
           fontWeight: FontWeight.w500,
         ),
       ),
-      subtitle: Text(
+      subtitle: simple ? null : Text(
         subtitle,
         style: TextStyle(color: overdue ? c.error : null),
       ),
-      trailing: future
+      trailing: simple && task.time != null
+          ? Text(task.time!, style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: done ? c.onSurfaceVariant : c.primary, fontFeatures: const [FontFeature.tabularFigures()]))
+          : future
           ? IconButton(tooltip: 'Edit plan', onPressed: () => showTaskEditor(context, state, task: task), icon: const Icon(Icons.edit_outlined))
           : task.createdByAi ? Icon(Icons.auto_awesome, size: 16, color: c.primary) : null,
       onTap: () => task.guide == null
