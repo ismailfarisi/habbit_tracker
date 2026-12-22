@@ -198,8 +198,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Drink water'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Later'));
-    await tester.pumpAndSettle();
     final water = state.habits.single;
     expect(find.text('Drink water'), findsOneWidget);
     expect(find.text('0/8 glasses'), findsOneWidget);

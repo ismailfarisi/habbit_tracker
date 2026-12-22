@@ -161,8 +161,11 @@ void main() {
       await add(waterTemplate);
       await pumpToday(tester, now);
 
+      expect(find.byKey(const ValueKey('today-prayers')), findsOneWidget);
+      await tester.tap(find.text('More for today'));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('today-prayers')), findsNothing);
-      await tester.tap(find.text('Later'));
+      await tester.tap(find.text('More for today'));
       await tester.pumpAndSettle();
       double top(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
       expect(top('today-wake'), lessThan(top('today-prayers')));
@@ -186,15 +189,44 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a featured prayer shows one action and Later contains only its siblings', (tester) async {
+    testWidgets('all five prayers are reachable without expanding another section', (tester) async {
       await state.updateSettings((s) => s.todayHidden = ['wake']);
       await pumpToday(tester, now);
       expect(find.text('Fajr'), findsOneWidget);
-      expect(find.text('Dhuhr'), findsNothing);
-      await tester.tap(find.text('Later'));
-      await tester.pumpAndSettle();
-      expect(find.text('Fajr'), findsOneWidget);
+      expect(find.text('Asr'), findsOneWidget);
+      expect(find.text('Maghrib'), findsOneWidget);
+      expect(find.text('Isha'), findsOneWidget);
       expect(find.text('Dhuhr'), findsOneWidget);
+    });
+
+    testWidgets('small screen with large text keeps prayer targets reachable and updates the score', (tester) async {
+      state.settings
+        ..todayHidden = ['wake']
+        ..useManualPrayer = true;
+      tester.view.physicalSize = const Size(320, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData.dark(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.8)),
+          child: child!,
+        ),
+        home: Scaffold(body: TodayScreen(state: state, onNavigate: (_) {}, clock: () => now)),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('0 of 5 daily goals met'), findsOneWidget);
+      final fajr = find.byKey(const ValueKey('prayer-Fajr'));
+      await tester.ensureVisible(fajr);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(fajr).height, greaterThanOrEqualTo(48));
+      await tester.tap(fajr);
+      await tester.pumpAndSettle();
+      expect(state.logFor(now).prayers, contains('Fajr'));
+      await tester.drag(find.byType(ListView).first, const Offset(0, 800));
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 5 daily goals met'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('Customize hides, pins and restores cards with undo and persistent choices', (tester) async {
@@ -243,8 +275,6 @@ void main() {
       await state.upsertHabit(HabitDef.fromJson({...h.toJson(), 'createdByAi': true}));
       await add(articulationTemplate);
       await pumpToday(tester, now);
-      await tester.tap(find.text('Later'));
-      await tester.pumpAndSettle();
       expect(find.text('How hard was it?'), findsOneWidget, reason: 'AI habit shows its own A2UI surface');
       expect(find.text('Practise'), findsOneWidget, reason: 'timed templates stay compact');
     });
@@ -262,7 +292,7 @@ void main() {
     testWidgets('asks about the missed prayer and fixes it in one tap', (tester) async {
       await seedHistory();
       await pumpToday(tester, now);
-      expect(find.text('Resume today'), findsOneWidget);
+      expect(find.text('Edit yesterday’s log'), findsOneWidget);
       expect(find.byKey(const ValueKey('yesterday-prompt')), findsNothing);
       await tester.tap(find.text('Edit yesterday’s log'));
       await tester.pumpAndSettle();

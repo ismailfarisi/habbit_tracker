@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../widgets/practice_banner.dart';
 import '../habits/habit.dart';
 import '../logic/stats.dart';
 import '../logic/tasks.dart';
@@ -163,7 +164,6 @@ class WeeklyReviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context);
     final r = review;
     final f = DateFormat('d MMM');
     final habits = state.trackedHabits;
@@ -171,16 +171,15 @@ class WeeklyReviewCard extends StatelessWidget {
     final date = DateFormat('EEEE');
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Weekly review', style: t.textTheme.titleMedium),
-          Text('${f.format(r.start)} – ${f.format(r.end)}', style: t.textTheme.bodySmall),
+          PracticeBanner(
+            title: 'Weekly review',
+            subtitle: '${f.format(r.start)} – ${f.format(r.end)}',
+            done: days.done, total: days.total, unit: 'days practised',
+          ),
           const SizedBox(height: 12),
-          Text(days.total == 0
-            ? 'Your week starts with your next practice.'
-            : 'You practised on ${days.done} of your ${days.total} planned ${days.total == 1 ? 'day' : 'days'}.',
-            style: t.textTheme.headlineSmall),
-          const SizedBox(height: 6),
+          if (days.total == 0) const Text('Your week starts with your next practice.'),
           Text(r.returnedOn != null ? 'You returned on ${date.format(r.returnedOn!)} after a break.'
             : r.lastPractice != null ? 'Your most recent practice was on ${date.format(r.lastPractice!)}.'
             : 'A short session counts as practice.'),
@@ -239,7 +238,11 @@ class _WeeklyList extends StatelessWidget {
           return ExpansionTile(
             key: PageStorageKey('weekly-${row.id}'),
             title: Text(row.label),
-            subtitle: Text(planned == 0 ? (row.cells.last == GridCell.missed ? 'Planned today' : 'No practice planned this week') : '$practised of $planned planned days'),
+            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(planned == 0 ? (row.cells.last == GridCell.missed ? 'Planned today' : 'No practice planned this week') : '$practised of $planned planned days'),
+              const SizedBox(height: 6),
+              _PracticeWeek(row.cells, dates),
+            ]),
             children: [
               for (var i = 0; i < dates.length; i++)
                 if (row.cells[i] != GridCell.off)
@@ -254,6 +257,46 @@ class _WeeklyList extends StatelessWidget {
           );
         }),
     ]));
+  }
+}
+
+/// The whole row expands to reveal the dated, full-size edit targets.
+class _PracticeWeek extends StatelessWidget {
+  final List<GridCell> cells;
+  final List<DateTime> dates;
+  const _PracticeWeek(this.cells, this.dates);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Row(children: [
+      for (var i = 0; i < cells.length; i++)
+        Expanded(child: Builder(builder: (context) {
+          final (icon, label, background, foreground) = switch (cells[i]) {
+            GridCell.done => (Icons.check_rounded, 'Done', c.primaryContainer, c.onPrimaryContainer),
+            GridCell.partial => (Icons.timelapse, 'Practised', c.secondaryContainer, c.onSecondaryContainer),
+            GridCell.late => (Icons.schedule, 'Late', c.tertiaryContainer, c.onTertiaryContainer),
+            GridCell.qada => (Icons.history, 'Made up', c.tertiaryContainer, c.onTertiaryContainer),
+            GridCell.off => (Icons.remove, 'Unscheduled', c.surfaceContainerLow, c.outline),
+            GridCell.missed => (Icons.circle_outlined, i == 6 ? 'Planned today' : 'No entry',
+              c.surfaceContainerHigh, c.onSurfaceVariant),
+          };
+          return Semantics(
+            label: '${DateFormat('EEE d').format(dates[i])}, $label',
+            excludeSemantics: true,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(DateFormat('EEE').format(dates[i])[0], textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelSmall),
+              Container(
+                height: 26,
+                margin: const EdgeInsets.symmetric(horizontal: 1.5, vertical: 2),
+                decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(7)),
+                child: Icon(icon, size: 16, color: foreground),
+              ),
+            ]),
+          );
+        })),
+    ]);
   }
 }
 

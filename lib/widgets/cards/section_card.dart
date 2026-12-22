@@ -49,10 +49,21 @@ class SectionCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              Expanded(child: onTitleTap == null ? heading : InkWell(onTap: onTitleTap, child: heading)),
-              ?trailing,
-            ]),
+            LayoutBuilder(builder: (context, constraints) {
+              final action = onTitleTap == null ? heading : InkWell(
+                onTap: onTitleTap, child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: heading),
+              );
+              if (trailing == null) return action;
+              if (constraints.maxWidth < 290 || MediaQuery.textScalerOf(context).scale(16) > 19) {
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  action, const SizedBox(height: 8), trailing!,
+                ]);
+              }
+              return Row(children: [
+                Expanded(child: action),
+                ConstrainedBox(constraints: BoxConstraints(maxWidth: constraints.maxWidth * .44), child: trailing!),
+              ]);
+            }),
             const SizedBox(height: 12),
             ...children,
           ],

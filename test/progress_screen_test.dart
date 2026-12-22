@@ -120,7 +120,7 @@ void main() {
     }
     await pumpProgress(tester);
     expect(find.text('Weekly review'), findsOneWidget);
-    expect(find.text('You practised on 6 of your 6 planned days.'), findsOneWidget);
+    expect(find.text('6 of 6 days practised'), findsOneWidget);
     expect(find.text('Review a practice'), findsOneWidget);
     expect(find.text('Ask coach'), findsNothing);
 

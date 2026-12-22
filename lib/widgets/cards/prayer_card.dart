@@ -10,8 +10,6 @@ import '../../services/prayer_service.dart';
 import 'section_card.dart';
 import '../adaptive.dart';
 
-enum PrayerSection { all, next, remaining }
-
 /// Today's five prayers with their times and status (on time / late /
 /// qada). Tap marks a prayer (status from [autoPrayerStatus]) or un-marks
 /// it; long-press chooses the status. Shows Jumu'ah on Fridays, Ramadan
@@ -20,8 +18,7 @@ class PrayerCard extends StatelessWidget {
   final AppState state;
   final DayLog log;
   final DateTime now;
-  final PrayerSection section;
-  const PrayerCard({super.key, required this.state, required this.log, required this.now, this.section = PrayerSection.all});
+  const PrayerCard({super.key, required this.state, required this.log, required this.now});
 
   Future<void> _tap(BuildContext context, String name) async {
     if (!log.prayers.contains(name)) {
@@ -48,7 +45,7 @@ class PrayerCard extends StatelessWidget {
     final picked = await showModalBottomSheet<String>(
       context: context,
       builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: ListView(shrinkWrap: true, children: [
           ListTile(title: Text(prayerLabel(name, now), style: Theme.of(c).textTheme.titleMedium)),
           for (final st in prayerStatuses)
             ListTile(
@@ -84,24 +81,16 @@ class PrayerCard extends StatelessWidget {
     final ramadan = isRamadan(s, now);
     final hijri = hijriToday(s, now);
     final optional = optionalPrayersOn(s, now);
-    final first = prayerNames.where((p) => !log.prayers.contains(p)).firstOrNull ??
-        optional.where((p) => !(log.habits[p.id]?.done ?? false)).firstOrNull?.id;
-    bool show(String id) => switch (section) {
-      PrayerSection.all => true,
-      PrayerSection.next => id == first,
-      PrayerSection.remaining => id != first,
-    };
-    final summary = section != PrayerSection.next;
     final c = Theme.of(context).colorScheme;
     final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant);
     String hm(DateTime t) => DateFormat.jm().format(t);
     return SectionCard(
       icon: Icons.mosque_outlined,
-      title: summary ? 'Five daily prayers' : 'Prayer',
-      trailing: !summary ? null : CountBadge(done > 0 && onTime < done ? '$done/5 · $onTime on time' : '$done/5'),
+      title: 'Daily prayers',
+      trailing: CountBadge(done > 0 && onTime < done ? '$done/5 · $onTime on time' : '$done/5'),
       children: [
-        if (summary && timed) Text('Next: ${prayerLabel(next.key, next.value)} in $inText', style: TextStyle(color: c.onSurfaceVariant)),
-        if (summary && ramadan && timed)
+        if (timed) Text('Next: ${prayerLabel(next.key, next.value)}${dateOnly(next.value) == dateOnly(now) ? '' : ' tomorrow'} in $inText', style: TextStyle(color: c.onSurfaceVariant)),
+        if (ramadan && timed)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
@@ -111,23 +100,31 @@ class PrayerCard extends StatelessWidget {
               style: TextStyle(color: c.primary, fontWeight: FontWeight.w600),
             ),
           ),
-        for (final p in prayerNames) ...[
-          if (show(p)) _PrayerRow(
-            name: p,
-            label: prayerLabel(p, now),
-            time: timed ? hm(day.times[p]!) : '',
-            status: prayerStatusOf(log, p),
-            isNext: timed && next.key == p && dateOnly(next.value) == dateOnly(now),
-            tag: ramadan && p == 'Maghrib'
-                ? 'Iftar'
-                : ramadan && p == 'Fajr'
-                    ? 'Suhoor ends'
-                    : null,
-            onTap: () => timed ? _tap(context, p) : _choose(context, p),
-            onLongPress: () => _choose(context, p),
-          ),
-          for (final o in optional)
-            if (o.after == p && show(o.id))
+        LayoutBuilder(builder: (context, constraints) {
+          final compact = constraints.maxWidth >= 290 && MediaQuery.textScalerOf(context).scale(13) <= 14;
+          final entries = [
+            for (final p in prayerNames)
+              _PrayerRow(
+                compact: compact,
+                name: p,
+                label: prayerLabel(p, now),
+                time: !timed ? '' : compact ? DateFormat.Hm().format(day.times[p]!) : hm(day.times[p]!),
+                status: prayerStatusOf(log, p),
+                isNext: timed && !log.prayers.contains(p) && next.key == p && dateOnly(next.value) == dateOnly(now),
+                tag: ramadan && p == 'Maghrib' ? 'Iftar' : ramadan && p == 'Fajr' ? 'Suhoor ends' : null,
+                onTap: () => timed ? _tap(context, p) : _choose(context, p),
+                onLongPress: () => _choose(context, p),
+              ),
+          ];
+          if (!compact) return Column(children: entries);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final entry in entries) Expanded(child: entry),
+            ]),
+          );
+        }),
+        for (final o in optional)
               CheckboxListTile.adaptive(
                 key: ValueKey(o.id),
                 contentPadding: const EdgeInsets.only(left: 8),
@@ -140,7 +137,6 @@ class PrayerCard extends StatelessWidget {
                     ? Text('from ${hm(day.sunrise!.add(const Duration(minutes: 15)))}', style: small)
                     : null,
               ),
-        ],
         Text(
           prayerTimeSource(s),
           style: small,
@@ -175,6 +171,7 @@ String _explain(String status) => switch (status) {
     };
 
 class _PrayerRow extends StatelessWidget {
+  final bool compact;
   final String name;
   final String label;
   final String time;
@@ -184,6 +181,7 @@ class _PrayerRow extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   const _PrayerRow({
+    required this.compact,
     required this.name,
     required this.label,
     required this.time,
@@ -198,14 +196,41 @@ class _PrayerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final sub = [if (status != null) prayerStatusLabels[status]!, ?tag].join(' · ');
+    if (compact) {
+      final text = Theme.of(context).textTheme;
+      return Semantics(
+        button: true, checked: status != null,
+        child: InkWell(
+          key: ValueKey('prayer-$name'),
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap, onLongPress: onLongPress,
+          child: Ink(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              color: isNext ? c.primaryContainer : null,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(children: [
+              Text(label, style: text.labelMedium?.copyWith(fontWeight: FontWeight.bold)),
+              if (time.isNotEmpty) Text(time, style: text.bodySmall),
+              const SizedBox(height: 6),
+              Icon(_icon(status), size: 30, color: _color(context, status)),
+              if (sub.isNotEmpty) Text(sub, textAlign: TextAlign.center, style: text.labelSmall),
+            ]),
+          ),
+        ),
+      );
+    }
+    final stacked = MediaQuery.textScalerOf(context).scale(14) > 20;
+    final detail = [if (stacked && time.isNotEmpty) time, if (sub.isNotEmpty) sub].join(' · ');
     return ListTile(
       key: ValueKey('prayer-$name'),
       contentPadding: EdgeInsets.zero,
       dense: true,
       leading: Icon(_icon(status), color: _color(context, status), semanticLabel: status ?? 'not prayed'),
       title: Text(label, style: TextStyle(fontWeight: isNext ? FontWeight.bold : FontWeight.normal)),
-      subtitle: sub.isEmpty ? null : Text(sub, style: TextStyle(color: status == null ? c.onSurfaceVariant : _color(context, status))),
-      trailing: Text(time, style: TextStyle(color: c.onSurfaceVariant)),
+      subtitle: detail.isEmpty ? null : Text(detail, style: TextStyle(color: c.onSurfaceVariant)),
+      trailing: stacked ? null : Text(time, style: TextStyle(color: c.onSurfaceVariant)),
       onTap: onTap,
       onLongPress: onLongPress,
     );

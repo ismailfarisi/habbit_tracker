@@ -38,6 +38,16 @@ class HabitCard extends StatelessWidget {
     final compact = timed && !(habit.createdByAi && habit.uiSurface != null);
     return SectionCard(
       emoji: habit.emoji,
+      icon: switch (habit.emoji) {
+        '💧' => Icons.water_drop_outlined,
+        '📖' => Icons.menu_book_rounded,
+        '🏃' => Icons.directions_run_rounded,
+        '🗣️' => Icons.record_voice_over_outlined,
+        '🧾' => Icons.receipt_long_outlined,
+        '🌿' => Icons.eco_outlined,
+        '🏦' => Icons.account_balance_outlined,
+        _ => null,
+      },
       title: habit.title,
       onTitleTap: () => _open(context),
       trailing: CountBadge(progressLabel(habit, entry)),

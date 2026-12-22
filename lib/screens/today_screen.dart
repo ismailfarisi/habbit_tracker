@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../widgets/practice_banner.dart';
 import '../habits/habit.dart';
 import '../logic/prayer_status.dart';
 import '../logic/sleep.dart';
@@ -144,7 +145,7 @@ class _TodayScreenState extends State<TodayScreen> {
   Timer? _tick;
   bool? _notifOn;
   bool _showDone = false;
-  bool _showLater = false;
+  bool _showLater = true;
 
   @override
   void initState() {
@@ -237,13 +238,6 @@ class _TodayScreenState extends State<TodayScreen> {
     if (item.kind == TodayKind.tasks) {
       return [for (final t in TasksCard.ordered(state, now)) if (!t.isDoneOn(now)) _task(t, now)];
     }
-    if (item.kind == TodayKind.prayers) {
-      return [
-        for (final section in [PrayerSection.next, PrayerSection.remaining])
-          PrayerCard(key: ValueKey('today-prayers-${section.name}'),
-            state: state, log: state.logFor(now), now: now, section: section),
-      ];
-    }
     return [_card(item, now)];
   }
 
@@ -272,6 +266,7 @@ class _TodayScreenState extends State<TodayScreen> {
         final s = state.settings;
         final now = (widget.clock ?? DateTime.now)();
         final items = todayItems(state, now);
+        final score = dayScore(now, s, state.logs, habits: state.habits, tasks: state.tasks, goals: state.goals);
         final tasks = TasksCard.ordered(state, now);
         final pending = items.where((i) => !i.done && (i.kind != TodayKind.tasks || tasks.isNotEmpty)).toList();
         final first = pending.firstOrNull;
@@ -286,23 +281,30 @@ class _TodayScreenState extends State<TodayScreen> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Row(children: [
-              Expanded(child: Text(first == null ? 'Your day' : resume ? 'Resume today' : 'Up next',
-                style: theme.textTheme.headlineSmall)),
-              TextButton.icon(onPressed: () => customizeToday(context, state),
-                icon: const Icon(Icons.tune), label: const Text('Customize')),
-            ]),
-            Padding(padding: const EdgeInsets.only(bottom: 12),
-              child: Text([
-                DateFormat('EEEE, d MMMM').format(now),
-                if (s.tracks('prayers')) hijriToday(s, now).toString(),
-              ].join(' · '), style: theme.textTheme.bodySmall)),
+            PracticeBanner(
+              title: DateFormat('EEE, d MMM yyyy').format(now),
+              subtitle: s.tracks('prayers') ? hijriToday(s, now).toString() : null,
+              done: score.done, total: score.total, unit: 'daily goals met',
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                TextButton.icon(onPressed: () => customizeToday(context, state),
+                  icon: const Icon(Icons.tune), label: const Text('Customize')),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: theme.colorScheme.tertiaryContainer,
+                    foregroundColor: theme.colorScheme.onTertiaryContainer),
+                  onPressed: () => showAddHabitSheet(context, state),
+                  icon: const Icon(Icons.add), label: const Text('Add habit'),
+                ),
+              ]),
+            ),
             if (actions.isNotEmpty) actions.first
             else Padding(padding: const EdgeInsets.only(bottom: 12),
               child: Text(done.isEmpty ? 'Choose a practice when you’re ready.' : 'Your planned actions are complete.')),
             if (money != null) _card(money, now),
             if (actions.length > 1 || later.isNotEmpty) ...[
-              ListTile(title: const Text('Later'), trailing: Icon(_showLater ? Icons.expand_less : Icons.expand_more),
+              ListTile(contentPadding: EdgeInsets.zero, title: Text('More for today', style: theme.textTheme.titleLarge), trailing: Icon(_showLater ? Icons.expand_less : Icons.expand_more),
                 onTap: () => setState(() => _showLater = !_showLater)),
               if (_showLater) ...[...actions.skip(1), for (final i in later) _card(i, now)],
             ],
@@ -316,10 +318,6 @@ class _TodayScreenState extends State<TodayScreen> {
                 onTap: () => setState(() => _showDone = !_showDone)),
               if (_showDone) for (final i in done) _card(i, now),
             ],
-            Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(
-              onPressed: () => showAddHabitSheet(context, state), icon: const Icon(Icons.add),
-              label: const Text('Add habit'),
-            )),
             if (s.tracks('prayers') && !s.hasLocation && !s.useManualPrayer && !s.dismissedTodaySetup.contains('location'))
               _setup('location', 'Choose your location for local prayer times.', 'Set up', _openPrayerSetup),
             if (_notifOn == false && s.remindersEnabled && hasReminder && !s.dismissedTodaySetup.contains('notifications'))
