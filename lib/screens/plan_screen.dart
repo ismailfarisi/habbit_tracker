@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../finance/money_screen.dart';
 
@@ -33,6 +34,12 @@ class _PlanScreenState extends State<PlanScreen> {
 
   void _openCoach() => state.requestedTab.value = HomeScreen.chatTab;
 
+  String _monthlySpending(DateTime now) {
+    final f = state.finance;
+    final budget = f.budgets.values.fold(0, (a, b) => a + b);
+    return 'Spent ${f.fmt(f.month(now).spent)} this month${budget > 0 ? ' of ${f.fmt(budget)}' : ''}';
+  }
+
   Future<void> _create() async {
     final choice = await showModalBottomSheet<_CreateChoice>(
       context: context,
@@ -66,56 +73,118 @@ class _PlanScreenState extends State<PlanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _create,
-        icon: const Icon(Icons.add),
-        label: const Text('Create'),
-      ),
-      body: ListenableBuilder(
-        listenable: state,
-        builder: (context, _) => ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final now = DateTime.now();
+        final shortcut = MediaQuery.sizeOf(context).width < 360
+            ? compactButton.copyWith(padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 7)))
+            : compactButton;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
           children: [
-            GoalsCard(state: state, showCreate: false),
-            CalendarEntryCard(state: state),
+            _PlanWeek(state: state, now: now),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.spaceBetween, children: [
+                FilledButton.icon(
+                  style: shortcut, onPressed: _create,
+                  icon: const Icon(Icons.add_rounded, size: 20), label: const Text('Create'),
+                ),
+                FilledButton.tonalIcon(
+                  style: shortcut, onPressed: _openCoach,
+                  icon: const Icon(Icons.auto_awesome_outlined), label: const Text('Coach'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('open-money'), style: shortcut,
+                  onPressed: () => openMoney(context, state),
+                  icon: const Icon(Icons.account_balance_wallet_outlined), label: const Text('Money'),
+                ),
+              ]),
+            ),
             TaskSections(state: state),
             _HabitsCard(state: state),
-            MoneyEntryCard(state: state),
-            _CoachCard(state: state, onOpen: _openCoach),
+            GoalsCard(state: state, showCreate: false),
+            if (!state.finance.isEmpty)
+              TextButton.icon(
+                onPressed: () => openMoney(context, state),
+                icon: const Icon(Icons.account_balance_wallet_outlined),
+                label: Text(_monthlySpending(now)),
+              ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-class _CoachCard extends StatelessWidget {
+class _PlanWeek extends StatelessWidget {
   final AppState state;
-  final VoidCallback onOpen;
-  const _CoachCard({required this.state, required this.onOpen});
+  final DateTime now;
+  const _PlanWeek({required this.state, required this.now});
+
+  void _open(BuildContext context, [DateTime? day]) => Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => CalendarScreen(state: state, initialDay: day)),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    final on = state.apiKey.isNotEmpty;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: CircleAvatar(
-          backgroundColor: t.colorScheme.primaryContainer,
-          child: Icon(Icons.auto_awesome, color: t.colorScheme.onPrimaryContainer),
-        ),
-        title: Text('Coach', style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-        subtitle: Text(
-          on
-              ? 'Chat with your coach: it plans goals, builds habits and adds tasks for you.'
-              : 'Add an AI key to let the coach build habits and plan for you.',
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onOpen,
+    final text = Theme.of(context).textTheme;
+    final week = [for (var i = 1; i <= 7; i++) DateTime(now.year, now.month, now.day + i - now.weekday)];
+    final scale = MediaQuery.textScalerOf(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(colors: [Color(0xff003637), Color(0xff08605b)]),
       ),
+      child: Column(children: [
+        Row(children: [
+          const SizedBox(width: 10),
+          Expanded(child: Text(DateFormat.yMMMM().format(now),
+            style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: Colors.white))),
+          IconButton(
+            key: const Key('open-calendar'), tooltip: 'Calendar',
+            onPressed: () => _open(context),
+            icon: const Icon(Icons.calendar_month_outlined, color: Colors.white),
+          ),
+        ]),
+        LayoutBuilder(builder: (context, box) {
+          final width = scale.scale(36).clamp(48.0, double.infinity);
+          final fit = box.maxWidth >= width * 7;
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            reverse: now.weekday > DateTime.thursday,
+            child: Row(children: [
+            for (final day in week)
+              SizedBox(width: fit ? box.maxWidth / 7 - .01 : width, child: Builder(builder: (context) {
+                final selected = DateUtils.isSameDay(day, now);
+                final info = calendarDay(state, day, now);
+                final marked = info.tasks > 0 || info.milestones.isNotEmpty;
+                final ink = selected ? const Color(0xff003637) : Colors.white;
+                return Semantics(
+                  label: '${DateFormat.yMMMMEEEEd().format(day)}, ${info.tasks} tasks, ${info.milestones.length} milestones',
+                  selected: selected, button: true, excludeSemantics: true, onTap: () => _open(context, day),
+                  child: Material(
+                    color: selected ? const Color(0xffb4f2d2) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      key: ValueKey('plan-day-${dayKey(day)}'),
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => _open(context, day),
+                      child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(children: [
+                        Text(DateFormat.E().format(day).toUpperCase(), style: text.labelSmall?.copyWith(color: ink, letterSpacing: .3)),
+                        Text('${day.day}', style: text.titleMedium?.copyWith(color: ink, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 3),
+                        Icon(Icons.circle, size: 5, color: marked ? (selected ? ink : const Color(0xffffd2a0)) : Colors.transparent),
+                      ])),
+                    ),
+                  ),
+                );
+              })),
+          ]));
+        }),
+      ]),
     );
   }
 }
@@ -135,12 +204,18 @@ class _HabitsCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Habits${active.isEmpty ? '' : ' · ${active.length}'}',
-              style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+            Row(children: [
+              Icon(Icons.repeat_rounded, color: t.colorScheme.primary, size: 21),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Habits${active.isEmpty ? '' : ' · ${active.length}'}',
+                style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, fontSize: 18))),
+              IconButton(tooltip: 'Create a practice', onPressed: () => showAddHabitSheet(context, state),
+                icon: const Icon(Icons.add_rounded)),
+            ]),
             if (active.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('No habits yet. Choose Create, then Practice.'),
+                child: Text('No habits yet. Tap + to choose a practice.'),
               ),
             for (final h in active) _HabitTile(state: state, habit: h),
             if (archived.isNotEmpty)
@@ -175,11 +250,26 @@ class _HabitTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final streak = habitStreak(state.logs, habit).current;
+    final schedule = habit.isDaily ? ['Daily', ?habit.reminder].join(' · ') : habit.describeSchedule();
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final (icon, color, ink) = switch (habit.emoji) {
+      '💧' => (Icons.water_drop_outlined, theme.brightness == Brightness.dark ? const Color(0xff193f50) : const Color(0xffd9eefc),
+        theme.brightness == Brightness.dark ? const Color(0xff9edafe) : const Color(0xff165d85)),
+      '📖' => (Icons.menu_book_rounded, c.primaryContainer, c.onPrimaryContainer),
+      '🏃' => (Icons.directions_run_rounded, c.tertiaryContainer, c.onTertiaryContainer),
+      '🗣️' => (Icons.record_voice_over_outlined, c.secondaryContainer, c.onSecondaryContainer),
+      _ => (null, c.surfaceContainerHigh, c.onSurface),
+    };
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Text(habit.emoji, style: const TextStyle(fontSize: 26)),
-      title: Text(habit.title),
-      subtitle: Text([habit.describeSchedule(), if (!habit.archived && streak > 0) '🔥 $streak'].join(' · ')),
+      leading: Container(
+        width: 42, height: 42, alignment: Alignment.center,
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(14)),
+        child: icon == null ? Text(habit.emoji, style: const TextStyle(fontSize: 21)) : Icon(icon, color: ink),
+      ),
+      title: Text(habit.title, style: theme.textTheme.titleSmall?.copyWith(fontSize: 15)),
+      subtitle: Text([schedule, if (!habit.archived && streak > 0) '$streak-day streak'].join(' · '), style: theme.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant)),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => HabitDetailScreen(state: state, habitId: habit.id),

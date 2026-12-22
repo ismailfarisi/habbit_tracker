@@ -9,6 +9,8 @@ import 'package:habit_tracker/habits/habit.dart';
 import 'package:habit_tracker/models.dart';
 import 'package:habit_tracker/quran/quran.dart';
 import 'package:habit_tracker/screens/calendar_screen.dart';
+import 'package:habit_tracker/screens/plan_screen.dart';
+import 'package:intl/intl.dart';
 import 'package:habit_tracker/screens/chat_screen.dart';
 
 import 'support.dart';
@@ -41,6 +43,23 @@ void main() {
     reloaded.deleteThread(old);
     expect(reloaded.threads, isEmpty);
     expect(reloaded.items, isEmpty);
+  });
+
+  testWidgets('Plan week opens the agenda for the day tapped', (tester) async {
+    final s = await loadState();
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final now = DateTime.now();
+    final selected = DateTime(now.year, now.month, now.day + (now.weekday == 7 ? -1 : 1));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PlanScreen(state: s))));
+    final date = find.byKey(ValueKey('plan-day-${dayKey(selected)}'));
+    expect(tester.getSize(date).width, greaterThanOrEqualTo(48));
+    await tester.tap(date);
+    await tester.pumpAndSettle();
+    expect(find.byType(CalendarScreen), findsOneWidget);
+    expect(find.text(DateFormat.MMMEd().format(selected)), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('calendar shades done days and shows the selected day', (tester) async {

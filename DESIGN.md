@@ -115,7 +115,7 @@ Cards 24, sheets and dialogs 28, fields and default buttons 14, icon tiles 12, c
 - **SectionCard:** 36px tinted icon tile + title + optional `CountBadge`; children below.
 - **CountBadge:** small pill for counts/times in a card header, replaces Chips.
 - **Banners:** amber container, icon, one sentence, one text action.
-- **Navigation:** floating rounded `NavigationBar` on Android; `CupertinoTabBar` on iOS.
+- **Navigation:** full-width `NavigationBar` on Android; `CupertinoTabBar` on iOS.
 - **Controls:** `Switch.adaptive`, `SwitchListTile.adaptive`, `Slider.adaptive`, `CircularProgressIndicator.adaptive`, `confirmDialog` (Material dialog / Cupertino alert).
 
 ## Do's and Don'ts
