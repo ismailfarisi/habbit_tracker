@@ -77,7 +77,7 @@ The app is adaptive. The brand layer (teal palette, Inter, rounded cards, the To
 
 **Key Characteristics:**
 - One large action per screen at most; in-card and row actions are compact.
-- Tonal layering instead of shadows; the floating navigation bar is the only shadowed element.
+- Use subtle borders around cards and a full-width bottom navigation bar.
 - Drawn icons for app sections; emoji only for user/agent-created habits.
 - Light and dark are equal citizens and follow the system by default.
 
@@ -103,7 +103,7 @@ Inter (bundled), Material type scale. Headlines w800 with negative tracking, tit
 
 ## Elevation & Depth
 
-Flat. Hierarchy comes from surface tone (page → card → field). The floating navigation bar has one soft shadow (0 8 24, 8% light / 40% dark).
+Flat. Hierarchy comes from surface tone (page → card → field). Keep the navigation bar flat and separate it from the page with a fine divider.
 
 ## Shapes
 

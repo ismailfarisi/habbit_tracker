@@ -75,7 +75,7 @@ class PrayerCard extends StatelessWidget {
     final timed = prayerTimesConfirmed(s);
     final next = nextPrayer(s, now);
     final mins = next.value.difference(now).inMinutes;
-    final inText = mins >= 60 ? '${mins ~/ 60} h ${mins % 60} min' : '$mins min';
+    final inText = mins >= 60 ? '${mins ~/ 60}h ${mins % 60}m' : '$mins min';
     final done = prayerNames.where(log.prayers.contains).length;
     final onTime = prayerNames.where((p) => prayerStatusOf(log, p) == prayerOnTime).length;
     final ramadan = isRamadan(s, now);
@@ -87,9 +87,9 @@ class PrayerCard extends StatelessWidget {
     return SectionCard(
       icon: Icons.mosque_outlined,
       title: 'Daily prayers',
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 2),
       trailing: CountBadge(done > 0 && onTime < done ? '$done/5 · $onTime on time' : '$done/5'),
       children: [
-        if (timed) Text('Next: ${prayerLabel(next.key, next.value)}${dateOnly(next.value) == dateOnly(now) ? '' : ' tomorrow'} in $inText', style: TextStyle(color: c.onSurfaceVariant)),
         if (ramadan && timed)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -118,7 +118,7 @@ class PrayerCard extends StatelessWidget {
           ];
           if (!compact) return Column(children: entries);
           return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.only(bottom: 6),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               for (final entry in entries) Expanded(child: entry),
             ]),
@@ -137,11 +137,28 @@ class PrayerCard extends StatelessWidget {
                     ? Text('from ${hm(day.sunrise!.add(const Duration(minutes: 15)))}', style: small)
                     : null,
               ),
-        Text(
-          prayerTimeSource(s),
-          style: small,
-        ),
-        Text('Tap to mark · long-press for on time, late or qada', style: small),
+        const Divider(height: 1),
+        Row(children: [
+          Icon(Icons.access_time_rounded, size: 17, color: c.primary),
+          const SizedBox(width: 7),
+          Expanded(child: Text(timed
+              ? '${prayerLabel(next.key, next.value)}${dateOnly(next.value) == dateOnly(now) ? '' : ' tomorrow'} in $inText'
+              : prayerTimeSource(s),
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.primary))),
+          IconButton(
+            tooltip: 'Prayer times and logging',
+            icon: const Icon(Icons.info_outline_rounded, size: 20),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Daily prayers'),
+                scrollable: true,
+                content: Text('${prayerTimeSource(s)}\n\n${timed ? 'Tap to log a prayer or undo it. Hold to choose On time, Late or Qada.' : 'Tap a prayer to choose its status. Set up prayer times in Settings to enable automatic status.'}'),
+                actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+              ),
+            ),
+          ),
+        ]),
       ],
     );
   }
@@ -157,8 +174,8 @@ IconData _icon(String? status) => switch (status) {
 Color _color(BuildContext context, String? status) {
   final c = Theme.of(context).colorScheme;
   return switch (status) {
-    prayerOnTime => Colors.green.shade600,
-    prayerLate => Colors.orange.shade700,
+    prayerOnTime => c.brightness == Brightness.dark ? const Color(0xff77e0aa) : const Color(0xff138454),
+    prayerLate => c.tertiary,
     prayerQada => c.error,
     _ => c.outline,
   };
@@ -205,17 +222,18 @@ class _PrayerRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           onTap: onTap, onLongPress: onLongPress,
           child: Ink(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 5),
             decoration: BoxDecoration(
               color: isNext ? c.primaryContainer : null,
               borderRadius: BorderRadius.circular(14),
             ),
             child: Column(children: [
-              Text(label, style: text.labelMedium?.copyWith(fontWeight: FontWeight.bold)),
-              if (time.isNotEmpty) Text(time, style: text.bodySmall),
+              Text(label, style: text.labelMedium?.copyWith(fontWeight: FontWeight.w700, fontSize: 13, letterSpacing: 0)),
+              if (time.isNotEmpty) Text(time, style: text.bodySmall?.copyWith(color: c.onSurfaceVariant)),
               const SizedBox(height: 6),
               Icon(_icon(status), size: 30, color: _color(context, status)),
-              if (sub.isNotEmpty) Text(sub, textAlign: TextAlign.center, style: text.labelSmall),
+              if (sub.isNotEmpty) Text(sub, textAlign: TextAlign.center,
+                style: text.labelSmall?.copyWith(color: status == prayerOnTime ? c.primary : c.onSurfaceVariant)),
             ]),
           ),
         ),

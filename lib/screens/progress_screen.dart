@@ -28,7 +28,7 @@ class ProgressScreen extends StatelessWidget {
       builder: (context, _) {
         final today = dateOnly(DateTime.now());
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
           children: [
             WeeklyReviewCard(
               state: state,
@@ -166,36 +166,26 @@ class WeeklyReviewCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = review;
     final f = DateFormat('d MMM');
-    final habits = state.trackedHabits;
     final days = r.practiceDays;
     final date = DateFormat('EEEE');
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          PracticeBanner(
-            title: 'Weekly review',
-            subtitle: '${f.format(r.start)} – ${f.format(r.end)}',
-            done: days.done, total: days.total, unit: 'days practised',
-          ),
-          const SizedBox(height: 12),
-          if (days.total == 0) const Text('Your week starts with your next practice.'),
-          Text(r.returnedOn != null ? 'You returned on ${date.format(r.returnedOn!)} after a break.'
-            : r.lastPractice != null ? 'Your most recent practice was on ${date.format(r.lastPractice!)}.'
-            : 'A short session counts as practice.'),
-          const SizedBox(height: 12),
-          if (habits.isNotEmpty)
-            OutlinedButton.icon(icon: const Icon(Icons.tune), label: const Text('Review a practice'),
-              onPressed: () async {
-                final habit = habits.length == 1 ? habits.single : await showModalBottomSheet<HabitDef>(
-                  context: context, showDragHandle: true,
-                  builder: (c) => SafeArea(child: ListView(shrinkWrap: true, children: [
-                    for (final h in habits) ListTile(title: Text(h.title), onTap: () => Navigator.pop(c, h)),
-                  ])),
-                );
-                if (context.mounted && habit != null) await reviewPractice(context, state, habit, r.end);
-              }),
-          if (state.apiKey.isNotEmpty)
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      PracticeBanner(
+        title: 'Weekly review',
+        subtitle: '${f.format(r.start)} – ${f.format(r.end)}',
+        done: days.done, total: days.total, unit: 'days practised',
+      ),
+      const SizedBox(height: 12),
+      if (days.total == 0) const Text('Your week starts with your next practice.')
+      else Row(children: [
+        Icon(Icons.auto_awesome_outlined, size: 18, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: 8),
+        Expanded(child: Text(r.returnedOn != null ? 'You picked up again on ${date.format(r.returnedOn!)}.'
+          : r.lastPractice != null ? 'You last practised on ${date.format(r.lastPractice!)}.'
+          : 'A short session counts as practice.')),
+      ]),
+      const SizedBox(height: 10),
+      if (state.apiKey.isNotEmpty)
+        Padding(padding: const EdgeInsets.only(bottom: 10), child: Align(alignment: AlignmentDirectional.centerStart, child:
             FilledButton.tonalIcon(
               style: compactButton,
               onPressed: r.isEmpty
@@ -209,14 +199,11 @@ class WeeklyReviewCard extends StatelessWidget {
               icon: const Icon(Icons.auto_awesome),
               label: const Text('Ask coach'),
             ),
-        ]),
-      ),
-    );
+        )),
+    ]);
   }
 }
 
-/// The default history is a list with wrapping labels and day-sized edit
-/// targets. The compact chart is available separately as an overview.
 class _WeeklyList extends StatelessWidget {
   final AppState state;
   final DateTime today;
@@ -225,24 +212,72 @@ class _WeeklyList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dates = [for (var i = 6; i >= 0; i--) DateTime(today.year, today.month, today.day - i)];
+    final habits = state.trackedHabits;
     final rows = progressGridRows(state, dates);
     if (rows.isEmpty) return const SizedBox.shrink();
-    return Card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-        child: Text('This week by practice', style: Theme.of(context).textTheme.titleMedium)),
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final large = MediaQuery.textScalerOf(context).scale(14) > 15;
+    return LayoutBuilder(builder: (context, constraints) {
+      final stacked = large || constraints.maxWidth < 324;
+      final labelWidth = (constraints.maxWidth * .29).clamp(88.0, 180.0);
+      return Card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+        child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text('Last 7 days', style: theme.textTheme.titleLarge?.copyWith(fontSize: 19))),
+          if (habits.isNotEmpty)
+            TextButton.icon(style: compactButton, icon: const Icon(Icons.tune), label: const Text('Review a practice'),
+              onPressed: () async {
+                final habit = habits.length == 1 ? habits.single : await showModalBottomSheet<HabitDef>(
+                  context: context, showDragHandle: true,
+                  builder: (c) => SafeArea(child: ListView(shrinkWrap: true, children: [
+                    for (final h in habits) ListTile(title: Text(h.title), onTap: () => Navigator.pop(c, h)),
+                  ])),
+                );
+                if (context.mounted && habit != null) await reviewPractice(context, state, habit, today);
+              }),
+        ])),
+      if (!stacked)
+        Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 6), child: Row(children: [
+          SizedBox(width: labelWidth, child: Text('Practice', style: theme.textTheme.labelMedium)),
+          for (final date in dates)
+            Expanded(child: Column(children: [
+              Text(DateFormat('EEE').format(date),
+                style: theme.textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant)),
+              Container(
+                alignment: Alignment.center, width: 23, height: 23,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: date == today ? c.primary : null),
+                child: Text('${date.day}', style: theme.textTheme.labelMedium?.copyWith(
+                  color: date == today ? c.onPrimary : c.onSurface, fontWeight: FontWeight.w700)),
+              ),
+            ])),
+        ])),
+      const Divider(height: 1),
       for (final row in rows)
         Builder(builder: (context) {
           final planned = row.cells.where((cell) => cell != GridCell.off).length -
               (row.cells.last == GridCell.missed ? 1 : 0);
           final practised = row.cells.where((cell) => cell != GridCell.off && cell != GridCell.missed).length;
+          final week = _PracticeWeek(row.cells, dates, stacked: stacked);
+          final summary = planned == 0 ? (row.cells.last == GridCell.missed ? 'Planned today' : 'No practice planned this week') : '$practised of $planned planned days';
           return ExpansionTile(
             key: PageStorageKey('weekly-${row.id}'),
-            title: Text(row.label),
-            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(planned == 0 ? (row.cells.last == GridCell.missed ? 'Planned today' : 'No practice planned this week') : '$practised of $planned planned days'),
-              const SizedBox(height: 6),
-              _PracticeWeek(row.cells, dates),
+            tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+            minTileHeight: stacked ? null : 48,
+            showTrailingIcon: stacked,
+            title: stacked ? Text(row.label) : Row(children: [
+              SizedBox(width: labelWidth, child: Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Text(row.label, style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600)),
+              )),
+              Expanded(child: week),
             ]),
+            subtitle: stacked ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(summary),
+              const SizedBox(height: 6),
+              week,
+            ]) : null,
             children: [
               for (var i = 0; i < dates.length; i++)
                 if (row.cells[i] != GridCell.off)
@@ -256,7 +291,26 @@ class _WeeklyList extends StatelessWidget {
             ],
           );
         }),
+      const Divider(height: 1),
+      Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Wrap(spacing: 14, runSpacing: 6, children: [
+            for (final item in [
+              (Icons.check_rounded, 'Done', c.primary),
+              (Icons.timelapse, 'Partial', c.tertiary),
+              (Icons.circle_outlined, 'No entry', c.onSurfaceVariant),
+            ])
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(item.$1, size: 16, color: item.$3),
+                const SizedBox(width: 4),
+                Text(item.$2, style: theme.textTheme.labelMedium),
+              ]),
+          ]),
+          const SizedBox(height: 6),
+          Text('Tap a row to view or edit a day.', style: theme.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant)),
+        ])),
     ]));
+    });
   }
 }
 
@@ -264,7 +318,8 @@ class _WeeklyList extends StatelessWidget {
 class _PracticeWeek extends StatelessWidget {
   final List<GridCell> cells;
   final List<DateTime> dates;
-  const _PracticeWeek(this.cells, this.dates);
+  final bool stacked;
+  const _PracticeWeek(this.cells, this.dates, {required this.stacked});
 
   @override
   Widget build(BuildContext context) {
@@ -274,7 +329,7 @@ class _PracticeWeek extends StatelessWidget {
         Expanded(child: Builder(builder: (context) {
           final (icon, label, background, foreground) = switch (cells[i]) {
             GridCell.done => (Icons.check_rounded, 'Done', c.primaryContainer, c.onPrimaryContainer),
-            GridCell.partial => (Icons.timelapse, 'Practised', c.secondaryContainer, c.onSecondaryContainer),
+            GridCell.partial => (Icons.timelapse, 'Practised', c.tertiaryContainer, c.onTertiaryContainer),
             GridCell.late => (Icons.schedule, 'Late', c.tertiaryContainer, c.onTertiaryContainer),
             GridCell.qada => (Icons.history, 'Made up', c.tertiaryContainer, c.onTertiaryContainer),
             GridCell.off => (Icons.remove, 'Unscheduled', c.surfaceContainerLow, c.outline),
@@ -285,13 +340,13 @@ class _PracticeWeek extends StatelessWidget {
             label: '${DateFormat('EEE d').format(dates[i])}, $label',
             excludeSemantics: true,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(DateFormat('EEE').format(dates[i])[0], textAlign: TextAlign.center,
+              if (stacked) Text(DateFormat('EEE').format(dates[i])[0], textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelSmall),
               Container(
-                height: 26,
+                height: 30,
                 margin: const EdgeInsets.symmetric(horizontal: 1.5, vertical: 2),
                 decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(7)),
-                child: Icon(icon, size: 16, color: foreground),
+                child: Icon(icon, size: 17, color: foreground),
               ),
             ]),
           );

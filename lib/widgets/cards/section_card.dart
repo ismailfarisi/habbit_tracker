@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 /// The titled card every Today section is drawn in.
 class SectionCard extends StatelessWidget {
   final String title;
+  final EdgeInsetsGeometry padding;
 
   /// Shown in a tinted tile before the title.
   final String? emoji;
@@ -16,6 +17,7 @@ class SectionCard extends StatelessWidget {
     super.key,
     required this.title,
     this.emoji,
+    this.padding = const EdgeInsets.all(16),
     this.icon,
     this.trailing,
     this.onTitleTap,
@@ -41,11 +43,11 @@ class SectionCard extends StatelessWidget {
         ),
         const SizedBox(width: 12),
       ],
-      Flexible(child: Text(title, style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+      Flexible(child: Text(title, style: t.textTheme.titleMedium?.copyWith(fontSize: 18, fontWeight: FontWeight.w700))),
     ]);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: padding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

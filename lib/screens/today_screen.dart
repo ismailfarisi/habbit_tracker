@@ -23,7 +23,6 @@ import '../goals/goal.dart';
 import '../finance/money_screen.dart';
 import '../goals/goals_card.dart';
 import '../logic/tasks.dart';
-import '../widgets/customize_today.dart';
 import '../widgets/task_editor.dart';
 import 'settings_screen.dart';
 
@@ -278,36 +277,53 @@ class _TodayScreenState extends State<TodayScreen> {
         final hasReminder = s.tracks('wake') || s.tracks('prayers') ||
             state.trackedHabits.any((h) => h.reminder != null) || state.trackedTasks.any((t) => t.time != null && !t.isOneOffDone);
         final theme = Theme.of(context);
+        final hasMore = actions.length > 1 || later.isNotEmpty;
+        final habitsOnly = actions.length <= 1 && later.every((item) => item.kind == TodayKind.habit);
+        final add = FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: theme.colorScheme.tertiaryContainer,
+            foregroundColor: theme.colorScheme.onTertiaryContainer,
+            shape: const StadiumBorder(),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            minimumSize: const Size(0, 36),
+          ),
+          onPressed: () => showAddHabitSheet(context, state),
+          icon: const Icon(Icons.add, size: 18), label: const Text('Add habit'),
+        );
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
           children: [
             PracticeBanner(
               title: DateFormat('EEE, d MMM yyyy').format(now),
               subtitle: s.tracks('prayers') ? hijriToday(s, now).toString() : null,
               done: score.done, total: score.total, unit: 'daily goals met',
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                TextButton.icon(onPressed: () => customizeToday(context, state),
-                  icon: const Icon(Icons.tune), label: const Text('Customize')),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: theme.colorScheme.tertiaryContainer,
-                    foregroundColor: theme.colorScheme.onTertiaryContainer),
-                  onPressed: () => showAddHabitSheet(context, state),
-                  icon: const Icon(Icons.add), label: const Text('Add habit'),
-                ),
-              ]),
-            ),
+            const SizedBox(height: 14),
             if (actions.isNotEmpty) actions.first
             else Padding(padding: const EdgeInsets.only(bottom: 12),
               child: Text(done.isEmpty ? 'Choose a practice when you’re ready.' : 'Your planned actions are complete.')),
             if (money != null) _card(money, now),
-            if (actions.length > 1 || later.isNotEmpty) ...[
-              ListTile(contentPadding: EdgeInsets.zero, title: Text('More for today', style: theme.textTheme.titleLarge), trailing: Icon(_showLater ? Icons.expand_less : Icons.expand_more),
-                onTap: () => setState(() => _showLater = !_showLater)),
+            if (hasMore) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() => _showLater = !_showLater),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Flexible(child: Text(habitsOnly ? 'Your habits' : 'More for today',
+                          style: theme.textTheme.titleLarge?.copyWith(fontSize: 20))),
+                        Icon(_showLater ? Icons.expand_less : Icons.expand_more),
+                      ]),
+                    ),
+                  ),
+                  add,
+                ]),
+              ),
               if (_showLater) ...[...actions.skip(1), for (final i in later) _card(i, now)],
-            ],
+            ] else Align(alignment: AlignmentDirectional.centerStart, child: add),
             if (resume && now.hour < promptUntilHour)
               ExpansionTile(title: const Text('Edit yesterday’s log'), children: [
                 YesterdayPrompt(state: state, now: now),
