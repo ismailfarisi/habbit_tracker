@@ -33,9 +33,11 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Only CI previews opt in to a disposable debug signature.
+            // The production signing job runs separately, outside Gradle.
+            if (System.getenv("ANDROID_PREVIEW_BUILD") == "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 }

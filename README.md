@@ -68,7 +68,7 @@ The model defaults to `openai/gpt-4o-mini`, which is cheap and good enough. You 
 
 ### Get the APK without installing Flutter
 
-Every push builds the app with GitHub Actions and publishes it to the **Latest build** release:
+Pushes and pull requests run analysis and tests and produce a debug-signed preview APK in GitHub Actions. Only pushes to the default branch refresh the **Latest preview** download. For signed builds, see [Android signing and release](docs/android-release.md).
 
 <https://github.com/ismailfarisi/habbit_tracker/releases/tag/latest-build>
 

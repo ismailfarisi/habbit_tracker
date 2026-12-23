@@ -45,3 +45,12 @@ app.*.map.json
 /android/app/release
 /build-output/
 /android/build/
+
+# Android signing material (also keep all copies outside the checkout)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.jks.b64
+*.keystore.b64
+key.properties
