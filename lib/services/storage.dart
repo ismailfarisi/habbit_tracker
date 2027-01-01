@@ -199,7 +199,7 @@ class Storage {
   }
 
   String exportJson({DateTime? at, bool includeChat = false}) => const JsonEncoder.withIndent('  ').convert({
-    'app': 'daily-ibadah',
+    'app': 'daily-discipline',
     'version': backupVersion,
     'exportedAt': (at ?? DateTime.now()).toIso8601String(),
     'settings': prefs.containsKey(_settingsKey) ? jsonDecode(prefs.getString(_settingsKey)!) : Settings().toJson(),
@@ -220,7 +220,7 @@ class Storage {
     } on FormatException {
       throw const FormatException('Not a Daily Ibadah backup (the file is not JSON)');
     }
-    if (decoded is! Map<String, dynamic> || decoded['app'] != 'daily-ibadah') {
+    if (decoded is! Map<String, dynamic> || decoded['app'] != 'daily-discipline') {
       throw const FormatException('Not a Daily Ibadah backup');
     }
     final j = decoded;

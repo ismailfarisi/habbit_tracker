@@ -25,7 +25,7 @@ const _v1Logs = {
 };
 
 String _v1Backup() => jsonEncode({
-  'app': 'daily-ibadah',
+  'app': 'daily-discipline',
   'version': 1,
   'settings': Settings(trainingGoalMin: 15).toJson(),
   'logs': _v1Logs,
@@ -78,10 +78,10 @@ void main() {
 
       expect(() => Storage.describeBackup('not json'), throwsFormatException);
       expect(() => Storage.describeBackup('{"app":"other"}'), throwsFormatException);
-      expect(() => Storage.describeBackup('{"app":"daily-ibadah","version":1}'), throwsFormatException);
+      expect(() => Storage.describeBackup('{"app":"daily-discipline","version":1}'), throwsFormatException);
       expect(
         () =>
-            Storage.describeBackup(jsonEncode({'app': 'daily-ibadah', 'version': 99, 'settings': {}, 'logs': {}})),
+            Storage.describeBackup(jsonEncode({'app': 'daily-discipline', 'version': 99, 'settings': {}, 'logs': {}})),
         throwsFormatException,
       );
     });
@@ -89,7 +89,7 @@ void main() {
     test('a newer-version backup is rejected and nothing changes', () async {
       final state = await loadState();
       await state.upsertHabit(habitFromTemplate(waterTemplate));
-      final newer = jsonEncode({'app': 'daily-ibadah', 'version': 3, 'settings': {}, 'logs': {}, 'habits': []});
+      final newer = jsonEncode({'app': 'daily-discipline', 'version': 3, 'settings': {}, 'logs': {}, 'habits': []});
       await expectLater(state.importBackup(newer), throwsFormatException);
       expect(state.storage.loadHabits(), hasLength(1));
     });

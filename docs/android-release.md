@@ -40,7 +40,28 @@ gh secret set ANDROID_KEY_ALIAS --repo "$repo" --env android-production
 gh secret set ANDROID_KEY_PASSWORD --repo "$repo" --env android-production
 ```
 
-## Build
+## Private internal testing from a local checkout
+
+Use the unsigned Gradle configuration in this branch with Flutter, Android SDK and JDK installed. Run from the repository root. Keep the keystore outside this checkout. The example uses version code 1 for the first upload only. Increase it for every later upload. The signing tool prompts for passwords.
+
+```bash
+set -eu
+unset ANDROID_PREVIEW_BUILD
+flutter pub get
+flutter analyze
+flutter test
+flutter build appbundle --release --build-number=1
+bundle=build/app/outputs/bundle/release/app-release.aab
+key="$HOME/.android-signing/daily-upload.jks"
+out=build/daily-ibadah.aab
+jarsigner -keystore "$key" -signedjar "$out" "$bundle" upload
+jarsigner -verify -strict -keystore "$key" "$out" upload
+keytool -printcert -jarfile "$out"
+```
+
+Upload only `build/daily-ibadah.aab` in Play Console → Testing → Internal testing. Choose Google-generated app signing, verify the upload certificate and select the intended tester list. Review the track before rollout. Back up app data before uninstalling a debug preview to switch signatures.
+
+## Optional GitHub Actions build
 
 1. Merge the workflow into the default branch. Set the version name in `pubspec.yaml`.
 2. Open [Android builds](https://github.com/ismailfarisi/habbit_tracker/actions/workflows/build.yml) and select **Run workflow** on the default branch. Enter a positive version code greater than all previous uploads, up to 2100000000.
