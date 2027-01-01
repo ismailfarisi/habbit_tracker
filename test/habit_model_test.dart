@@ -32,6 +32,10 @@ Map<String, Object> _v1Prefs() => {
     };
 
 void main() {
+  test('habits created in the same instant get different ids', () {
+    expect({for (var i = 0; i < 5000; i++) newHabitId()}, hasLength(5000));
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(mockPlugins);
 

@@ -325,7 +325,10 @@ class HabitDef {
   HabitDef copy() => HabitDef.fromJson(toJson());
 }
 
-String newHabitId() => 'h${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+int _idSeq = 0;
+
+/// The counter keeps ids unique when the clock has not moved between calls.
+String newHabitId() => 'h${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${(_idSeq++).toRadixString(36)}';
 
 int nextHabitSeq(Iterable<HabitDef> habits) => habits.fold(0, (m, h) => h.seq > m ? h.seq : m) + 1;
 
