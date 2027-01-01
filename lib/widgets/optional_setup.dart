@@ -51,11 +51,11 @@ const cities = [
 /// Battery-optimisation guidance for phone makers known to stop reminders.
 const batteryTips = {
   'Xiaomi / Redmi / POCO':
-      'Settings › Apps › Daily Discipline › Battery saver › No restrictions. Also turn on Autostart for the app.',
+      'Settings › Apps › Daily Ibadah › Battery saver › No restrictions. Also turn on Autostart for the app.',
   'Samsung':
-      'Settings › Apps › Daily Discipline › Battery › Unrestricted. Then make sure it is not in Battery › Background usage limits › Sleeping apps.',
+      'Settings › Apps › Daily Ibadah › Battery › Unrestricted. Then make sure it is not in Battery › Background usage limits › Sleeping apps.',
   'Huawei / Honor':
-      'Settings › Battery › App launch › Daily Discipline: turn off "Manage automatically" and allow Auto-launch, Secondary launch and Run in background.',
+      'Settings › Battery › App launch › Daily Ibadah: turn off "Manage automatically" and allow Auto-launch, Secondary launch and Run in background.',
 };
 
 Future<City?> pickPrayerCity(

@@ -1,7 +1,14 @@
+import 'package:app_settings/app_settings.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:intl/intl.dart';
 
 import '../agent/habit_templates.dart';
 import '../app_state.dart';
+import '../services/openrouter.dart';
+import '../widgets/optional_setup.dart';
+import 'settings_screen.dart';
 
 /// A returning user can have a plan or money records before their first log.
 bool needsOnboarding(AppState state) =>
@@ -12,77 +19,519 @@ bool needsOnboarding(AppState state) =>
     state.goals.isEmpty &&
     state.finance.isEmpty;
 
+/// First-run setup: welcome, location, notifications (+ exact alarms and a
+/// battery tip), wake time and sleep goal, starter habits, optional AI key.
+/// Finishing sets `Settings.onboarded`.
 class OnboardingScreen extends StatefulWidget {
   final AppState state;
   const OnboardingScreen({super.key, required this.state});
+
+  static const steps = ['Welcome', 'Location', 'Reminders', 'Sleep', 'Habits', 'AI coach'];
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  bool _saving = false;
+  int _step = 0;
+  final _picked = <String>{};
+  bool _finishing = false;
+  String _typedKey = '';
+  String? _keyProblem;
 
-  Future<void> _start([HabitTemplate? template]) async {
-    if (_saving) return;
-    setState(() => _saving = true);
+  AppState get state => widget.state;
+  bool get _last => _step == OnboardingScreen.steps.length - 1;
+
+  void _next() => _last ? _finish() : setState(() => _step++);
+  void _back() => setState(() => _step--);
+
+  Future<void> _finish({bool skipKey = false}) async {
+    if (_finishing) return;
+    // A key that was typed but not saved must not be lost without a word.
+    final key = skipKey ? '' : _typedKey.trim();
+    final problem = key.isEmpty ? null : openRouterKeyProblem(key);
+    if (problem != null) {
+      setState(() => _keyProblem = problem);
+      return;
+    }
+    setState(() {
+      _finishing = true;
+      _keyProblem = null;
+    });
+    // The first saved habit already replaces this screen with Today, so
+    // nothing below may go through `widget`.
     final state = widget.state;
     try {
-      // Persist the domain choice first so creating the habit cannot schedule
-      // unrelated wake or prayer alarms, even if notifications are allowed.
-      await state.updateSettings((s) => s.todayHidden = ['wake', 'prayers']);
-      if (template != null) {
-        await state.upsertHabit(habitFromTemplate(template, target: 1));
+      if (key.isNotEmpty && key != state.apiKey) await state.setApiKey(key);
+      for (final t in habitTemplates) {
+        if (_picked.contains(t.id) && !state.habits.any((h) => h.templateId == t.id)) {
+          await state.upsertHabit(habitFromTemplate(t));
+        }
       }
       await state.updateSettings((s) => s.onboarded = true);
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _finishing = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final choices = [
-      (waterTemplate, Icons.water_drop_outlined, 'Drink one glass of water'),
-      (quranTemplate, Icons.menu_book_outlined, 'Read one ayah'),
-      (exerciseTemplate, Icons.directions_walk, 'Move for one minute'),
-      (
-        articulationTemplate,
-        Icons.record_voice_over_outlined,
-        'Read aloud for one minute',
-      ),
-    ];
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
-          children: [
-            Text(
-              'What would you like to work on?',
-              style: theme.textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Choose a small practice for today. You can change it later.',
-            ),
-            const SizedBox(height: 24),
-            for (final (template, icon, description) in choices)
-              ListTile(
-                leading: Icon(icon),
-                title: Text(template.title),
-                subtitle: Text(description),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _saving ? null : () => _start(template),
+    final t = Theme.of(context);
+    final optional = _step == 1 || _step == 2 || _last;
+    return PopScope(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_finishing) _back();
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < OnboardingScreen.steps.length; i++)
+                      Expanded(
+                        child: Container(
+                          height: 4,
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          decoration: BoxDecoration(
+                            color: i <= _step ? t.colorScheme.primary : t.colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            const SizedBox(height: 16),
-            TextButton(
-              onPressed: _saving ? null : _start,
-              child: const Text('Choose later'),
-            ),
-          ],
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: state,
+                  builder: (context, _) => ListView(
+                    key: ValueKey(_step),
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                    children: switch (_step) {
+                      0 => _welcome(t),
+                      1 => [_LocationStep(state: state)],
+                      2 => [_RemindersStep(state: state)],
+                      3 => _sleep(t),
+                      4 => _habits(t),
+                      _ => _ai(t),
+                    },
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  children: [
+                    if (_step > 0) TextButton(onPressed: _finishing ? null : _back, child: const Text('Back')),
+                    Expanded(
+                      child: OverflowBar(
+                        alignment: MainAxisAlignment.end,
+                        overflowAlignment: OverflowBarAlignment.end,
+                        spacing: 8,
+                        children: [
+                          if (optional)
+                            TextButton(
+                              onPressed: _finishing ? null : (_last ? () => _finish(skipKey: true) : _next),
+                              child: Text(_last ? 'Skip' : 'Not now'),
+                            ),
+                          FilledButton(
+                            style: FilledButton.styleFrom(minimumSize: const Size(120, 48)),
+                            onPressed: _finishing ? null : _next,
+                            child: Text(switch (_step) {
+                              0 => 'Get started',
+                              _ when _last => 'Finish',
+                              _ => 'Continue',
+                            }),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  List<Widget> _welcome(ThemeData t) => [
+    const SizedBox(height: 32),
+    Icon(Icons.wb_twilight, size: 72, color: t.colorScheme.primary),
+    const SizedBox(height: 16),
+    Text(
+      'Your Personal Islamic Growth Companion',
+      textAlign: TextAlign.center,
+      style: t.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+    ),
+    const SizedBox(height: 12),
+    Text(
+      'Build better habits. Strengthen your connection with Allah. Improve yourself, one day at a time.\n\n'
+      'Consistency matters more than perfection: a missed day is just a day to begin again. '
+      'Setup takes about a minute.',
+      textAlign: TextAlign.center,
+      style: t.textTheme.bodyLarge,
+    ),
+    const SizedBox(height: 24),
+    for (final (icon, text) in [
+      (Icons.alarm, 'A wake-up alarm you have to answer'),
+      (Icons.mosque_outlined, 'Prayer times for where you are, with reminders'),
+      (Icons.checklist, 'Habits and tasks with forgiving streaks'),
+      (Icons.auto_awesome_outlined, 'An optional AI coach that builds habits for you'),
+    ])
+      ListTile(
+        leading: Icon(icon, color: t.colorScheme.primary),
+        title: Text(text),
+      ),
+  ];
+
+  List<Widget> _sleep(ThemeData t) {
+    final s = state.settings;
+    final wake = DateTime(2000, 1, 2, s.wakeTime.hour, s.wakeTime.minute);
+    final bed = wake.subtract(Duration(minutes: (s.sleepHours * 60).round()));
+    String fmt(DateTime d) => DateFormat.jm().format(d);
+    final hours = s.sleepHours == s.sleepHours.roundToDouble() ? '${s.sleepHours.toInt()}' : '${s.sleepHours}';
+    return [
+      _Title(
+        'When do you want to wake up?',
+        'Your wake-up alarm rings at this time. You can change it any time in Settings.',
+      ),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.alarm),
+          title: const Text('Wake-up time'),
+          subtitle: Text(fmt(wake), style: t.textTheme.titleLarge?.copyWith(color: t.colorScheme.onSurface)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            final v = await showTimePicker(context: context, initialTime: s.wakeTime);
+            if (v != null) await state.updateSettings((x) => x.wakeTime = v);
+          },
+        ),
+      ),
+      const SizedBox(height: 16),
+      Text('Sleep goal: $hours hours', style: t.textTheme.titleMedium),
+      Slider.adaptive(
+        value: s.sleepHours.clamp(5, 10),
+        min: 5,
+        max: 10,
+        divisions: 10,
+        label: '$hours h',
+        onChanged: (v) => state.updateSettings((x) => x.sleepHours = v),
+      ),
+      Text('To wake at ${fmt(wake)} rested, be asleep by about ${fmt(bed)}.', style: t.textTheme.bodyMedium),
+    ];
+  }
+
+  List<Widget> _habits(ThemeData t) => [
+    _Title(
+      'Pick a few starter habits',
+      'They work offline, no AI needed. You can add, edit or archive habits later in Plan.',
+    ),
+    for (final h in habitTemplates)
+      Card(
+        child: CheckboxListTile.adaptive(
+          value: _picked.contains(h.id),
+          onChanged: (v) => setState(() => v == true ? _picked.add(h.id) : _picked.remove(h.id)),
+          secondary: Text(h.emoji, style: const TextStyle(fontSize: 28)),
+          title: Text(h.title),
+          subtitle: Text(h.description),
+        ),
+      ),
+  ];
+
+  List<Widget> _ai(ThemeData t) => [
+    _Title(
+      'AI coach (optional)',
+      'With your own OpenRouter key the coach can build habits with their own practice screens, '
+          'review your sessions and plan tasks. Skip this and everything else still works; '
+          'you can add a key later in Settings.',
+    ),
+    AiKeySection(state: state, showModel: false, onKeyChanged: (v) => _typedKey = v),
+    if (_keyProblem != null)
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Semantics(
+          liveRegion: true,
+          child: Text(_keyProblem!, style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.error)),
+        ),
+      ),
+  ];
+}
+
+class _Title extends StatelessWidget {
+  final String title, subtitle;
+  const _Title(this.title, this.subtitle);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: t.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text(subtitle, style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+}
+
+class _LocationStep extends StatefulWidget {
+  final AppState state;
+  const _LocationStep({required this.state});
+
+  @override
+  State<_LocationStep> createState() => _LocationStepState();
+}
+
+class _LocationStepState extends State<_LocationStep> {
+  final _search = TextEditingController();
+  bool _locating = false;
+  bool _showCities = false;
+  String _message = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _useLocation() async {
+    setState(() {
+      _locating = true;
+      _message = '';
+    });
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        _fallback('Location services are off. Pick your city instead, or turn them on and try again.');
+        return;
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+        _fallback('Location permission was denied. Pick your city instead.');
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 20)),
+      );
+      await widget.state.updateSettings((s) {
+        s.latitude = pos.latitude;
+        s.longitude = pos.longitude;
+        s.locationName = 'My location';
+        s.useManualPrayer = false;
+      });
+    } catch (_) {
+      _fallback('Could not get your location. Pick your city instead.');
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  void _fallback(String message) {
+    if (mounted) {
+      setState(() {
+        _message = message;
+        _showCities = true;
+      });
+    }
+  }
+
+  Future<void> _pick(City c) async {
+    await widget.state.updateSettings((s) {
+      s.latitude = c.lat;
+      s.longitude = c.lng;
+      s.locationName = c.name;
+      s.calcMethod = c.calcMethod;
+      s.useManualPrayer = false;
+    });
+    if (mounted) setState(() => _showCities = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final s = widget.state.settings;
+    final q = _search.text.trim().toLowerCase();
+    final matches = cities.where((c) => q.isEmpty || '${c.name} ${c.country}'.toLowerCase().contains(q)).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _Title(
+          'Where do you pray?',
+          'Prayer times are calculated on your phone from your location. It never leaves the device.',
+        ),
+        if (s.hasLocation)
+          Card(
+            child: ListTile(
+              leading: Icon(Icons.check_circle, color: t.colorScheme.primary),
+              title: Text(s.locationName.isEmpty ? 'Location set' : s.locationName),
+              subtitle: Text('${s.latitude!.toStringAsFixed(2)}, ${s.longitude!.toStringAsFixed(2)}'),
+            ),
+          ),
+        FilledButton.tonalIcon(
+          onPressed: _locating ? null : _useLocation,
+          icon: _locating
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+              : const Icon(Icons.my_location),
+          label: const Text('Use my location'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => setState(() => _showCities = !_showCities),
+          icon: const Icon(Icons.location_city),
+          label: const Text('Choose my city'),
+        ),
+        if (_message.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(_message, style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.error)),
+          ),
+        if (_showCities) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Search city',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          for (final c in matches.take(12))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(c.name),
+              subtitle: Text(c.country),
+              onTap: () => _pick(c),
+            ),
+          if (matches.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('Not in the list? Enter your coordinates later in Settings › Prayer times.'),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _RemindersStep extends StatefulWidget {
+  final AppState state;
+  const _RemindersStep({required this.state});
+
+  @override
+  State<_RemindersStep> createState() => _RemindersStepState();
+}
+
+class _RemindersStepState extends State<_RemindersStep> {
+  bool? _allowed;
+
+  Future<void> _allow() async {
+    final n = widget.state.notifications;
+    bool ok;
+    try {
+      ok = await n.requestPermissions();
+      // Exact alarms are a separate Android permission that opens its own page.
+      if (ok) await n.requestExactAlarms();
+      await widget.state.rescheduleNow();
+    } catch (_) {
+      ok = false;
+    }
+    if (mounted) setState(() => _allowed = ok);
+  }
+
+  Future<void> _openBattery() async {
+    try {
+      await AppSettings.openAppSettings(type: AppSettingsType.batteryOptimization);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Open your phone\'s Settings › Battery to change this.')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _Title(
+          'Reminders that actually ring',
+          'Allow notifications for the wake-up alarm, prayer and habit reminders. '
+              'On Android you will also be asked to allow exact alarms, so the alarm rings on the minute.',
+        ),
+        FilledButton.icon(
+          onPressed: _allow,
+          icon: const Icon(Icons.notifications_active_outlined),
+          label: const Text('Allow notifications and alarms'),
+        ),
+        if (_allowed != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _allowed!
+                  ? 'Notifications allowed.'
+                  : 'Notifications are blocked. You can allow them later in system settings.',
+              style: t.textTheme.bodyMedium,
+            ),
+          ),
+        if (android) ...[
+          const SizedBox(height: 24),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.battery_alert_outlined, color: t.colorScheme.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Battery tip',
+                          style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Some phones stop apps in the background to save battery, which can silence alarms. '
+                    'Set Daily Ibadah to "Unrestricted" / "Don\'t optimise".',
+                  ),
+                  for (final e in batteryTips.entries)
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: const EdgeInsets.only(bottom: 8),
+                      title: Text(e.key),
+                      children: [Text(e.value)],
+                    ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _openBattery,
+                    icon: const Icon(Icons.settings_outlined),
+                    label: const Text('Open battery settings'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
