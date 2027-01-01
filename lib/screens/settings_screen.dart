@@ -1040,9 +1040,12 @@ class AiKeySection extends StatefulWidget {
   final AppState state;
   final bool showModel;
 
+  /// Reports typing, so onboarding can save a key left in the field.
+  final ValueChanged<String>? onKeyChanged;
+
   /// Overrides the OpenRouter model list fetch (tests).
   final Future<List<OpenRouterModel>> Function()? loadModels;
-  const AiKeySection({super.key, required this.state, this.showModel = true, this.loadModels});
+  const AiKeySection({super.key, required this.state, this.showModel = true, this.onKeyChanged, this.loadModels});
 
   @override
   State<AiKeySection> createState() => _AiKeySectionState();
@@ -1140,6 +1143,7 @@ class _AiKeySectionState extends State<AiKeySection> {
           const SizedBox(height: 12),
           TextField(
             controller: _apiKey,
+            onChanged: widget.onKeyChanged,
             obscureText: _hideKey,
             autocorrect: false,
             enableSuggestions: false,

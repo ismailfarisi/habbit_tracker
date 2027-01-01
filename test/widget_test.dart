@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habit_tracker/app_state.dart';
 import 'package:habit_tracker/logic/stats.dart';
@@ -8,7 +9,10 @@ import 'package:habit_tracker/main.dart';
 import 'package:habit_tracker/models.dart';
 import 'package:habit_tracker/screens/home_screen.dart';
 import 'package:habit_tracker/screens/onboarding_screen.dart';
+import 'package:habit_tracker/services/notification_service.dart';
+import 'package:habit_tracker/services/storage.dart';
 import 'package:habit_tracker/widgets/ai_key_empty_state.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support.dart';
 
@@ -16,6 +20,26 @@ final _onboarded = {
   'settings.v1': jsonEncode({'onboarded': true}),
   'habits.v1': '[]',
 };
+
+class _FakeNotifications extends Fake implements NotificationService {
+  final List<String> asked;
+  _FakeNotifications(this.asked);
+
+  @override
+  Future<bool> requestPermissions() async {
+    asked.add('notifications');
+    return true;
+  }
+
+  @override
+  Future<bool> requestExactAlarms() async {
+    asked.add('exact alarms');
+    return true;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation i) => i.isGetter ? false : Future<void>.value();
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -214,34 +238,149 @@ void main() {
   });
 
   group('onboarding', () {
-    testWidgets('one choice opens a doable practice and it can be completed offline', (tester) async {
+    testWidgets('a fresh install walks through every step and lands on Today', (tester) async {
       phone(tester);
       final state = await pumpApp(tester, prefs: {});
-      expect(find.text('What would you like to work on?'), findsOneWidget);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+
+      await tester.tap(find.text('Get started'));
+      await tester.pumpAndSettle();
+      expect(find.text('Where do you pray?'), findsOneWidget);
+      await tester.tap(find.text('Choose my city'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Search city'), 'dub');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dubai'));
+      await tester.pumpAndSettle();
+      expect(state.settings.locationName, 'Dubai');
+      expect(state.settings.calcMethod, 'dubai');
+      expect(state.settings.latitude, closeTo(25.2, 0.1));
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('Allow notifications and alarms'), findsOneWidget);
+      expect(find.text('Open battery settings'), findsOneWidget);
+      expect(find.text('Xiaomi / Redmi / POCO'), findsOneWidget);
+      expect(find.text('Samsung'), findsOneWidget);
+      expect(find.text('Huawei / Honor'), findsOneWidget);
+      await tester.tap(find.text('Allow notifications and alarms'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Notifications are blocked'), findsOneWidget, reason: 'no plugin in tests');
+      await tester.ensureVisible(find.text('Open battery settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open battery settings'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('When do you want to wake up?'), findsOneWidget);
+      expect(find.text('Sleep goal: 7.5 hours'), findsOneWidget);
+      expect(find.textContaining('be asleep by about 9:30'), findsOneWidget);
+      await tester.drag(find.byType(Slider), const Offset(400, 0));
+      await tester.pumpAndSettle();
+      expect(state.settings.sleepHours, greaterThan(7.5));
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Drink water'));
+      await tester.tap(find.text('Read Quran'));
       await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('AI coach (optional)'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'API key'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+
       expect(state.settings.onboarded, isTrue);
+      expect(state.storage.loadSettings().todayHidden, isEmpty, reason: 'prayers and wake-up stay on Today');
       expect(state.apiKey, isEmpty);
-      expect(state.settings.hasLocation, isFalse);
-      expect(find.text('Enable'), findsNothing);
-      expect(find.text('Set up'), findsNothing);
-      final habit = state.habits.single;
-      expect(habit.target, 1);
-      await tester.tap(find.byTooltip('More'));
-      await tester.pumpAndSettle();
-      expect(state.habitEntry(DateTime.now(), habit.id).value, 1);
-      expect(dayScore(DateTime.now(), state.settings, state.logs, habits: state.habits).toString(), '1/1');
-      expect(find.text('Done (1)'), findsOneWidget);
+      expect(state.habits.map((h) => h.title), containsAll(['Drink water', 'Read Quran']));
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
     });
 
-    testWidgets('choosing later skips the practice and all setup', (tester) async {
+    testWidgets('denied location permission falls back to the city list', (tester) async {
+      phone(tester);
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('flutter.baseflow.com/geolocator');
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => switch (call.method) {
+          'isLocationServiceEnabled' => true,
+          'checkPermission' || 'requestPermission' => 0, // LocationPermission.denied
+          _ => null,
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final state = await pumpApp(tester, prefs: {});
+      await tester.tap(find.text('Get started'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use my location'));
+      await tester.pumpAndSettle();
+      expect(find.text('Location permission was denied. Pick your city instead.'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Search city'), findsOneWidget);
+      await tester.tap(find.text('Abu Dhabi'));
+      await tester.pumpAndSettle();
+      expect(state.settings.locationName, 'Abu Dhabi');
+      expect(find.text('Abu Dhabi'), findsOneWidget, reason: 'shown as the chosen location');
+    });
+
+    testWidgets('an AI key entered during onboarding is saved', (tester) async {
       phone(tester);
       final state = await pumpApp(tester, prefs: {});
-      await tester.tap(find.text('Choose later'));
+      await tester.tap(find.text('Get started'));
       await tester.pumpAndSettle();
-      expect(find.text('Choose a practice when you’re ready.'), findsOneWidget);
+      for (var i = 0; i < 4; i++) {
+        await tester.tap(find.text(i < 2 ? 'Not now' : 'Continue'));
+        await tester.pumpAndSettle();
+      }
+      await tester.enterText(find.widgetWithText(TextField, 'API key'), 'not a key');
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      expect(state.settings.onboarded, isFalse, reason: 'a mistyped key is reported, not dropped');
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'API key'), 'sk-or-test-key-1234567890');
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      expect(state.apiKey, 'sk-or-test-key-1234567890');
+      expect(state.settings.onboarded, isTrue);
       expect(state.habits, isEmpty);
-      expect(state.storage.loadSettings().todayHidden, containsAll(['wake', 'prayers']));
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
+    testWidgets('allowing reminders asks for notifications and exact alarms', (tester) async {
+      phone(tester);
+      final asked = <String>[];
+      late AppState state;
+      await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({});
+        state = await AppState.load(await Storage.open(), _FakeNotifications(asked));
+      });
+      await tester.pumpWidget(DailyDisciplineApp(state: state));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Get started'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      expect(asked, isEmpty, reason: 'nothing is requested before the tap');
+      await tester.tap(find.text('Allow notifications and alarms'));
+      await tester.pumpAndSettle();
+      expect(asked, ['notifications', 'exact alarms']);
+      expect(find.text('Notifications allowed.'), findsOneWidget);
+    });
+
+    testWidgets('the system back button returns to the previous step', (tester) async {
+      phone(tester);
+      await pumpApp(tester, prefs: {});
+      await tester.tap(find.text('Get started'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Get started'), findsOneWidget);
     });
 
     testWidgets('existing installs skip onboarding', (tester) async {
