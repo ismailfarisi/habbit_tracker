@@ -15,6 +15,11 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+// Override the obsolete preview NDK pinned by whisper_ggml before AGP locks its DSL.
+project(":whisper_ggml") {
+    apply(from = rootProject.file("whisper-ndk.gradle"))
+}
+
 subprojects {
     project.evaluationDependsOn(":app")
 }
