@@ -12,7 +12,10 @@ import 'package:habit_tracker/screens/onboarding_screen.dart';
 import 'package:habit_tracker/services/notification_service.dart';
 import 'package:habit_tracker/services/storage.dart';
 import 'package:habit_tracker/widgets/ai_key_empty_state.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'support.dart';
 
@@ -39,6 +42,20 @@ class _FakeNotifications extends Fake implements NotificationService {
 
   @override
   dynamic noSuchMethod(Invocation i) => i.isGetter ? false : Future<void>.value();
+}
+
+class _FakeLauncher extends UrlLauncherPlatform with MockPlatformInterfaceMixin {
+  final List<Object?> launched;
+  _FakeLauncher(this.launched);
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    launched.add(url);
+    return true;
+  }
 }
 
 void main() {
@@ -78,6 +95,21 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('Wake-up & sleep'), findsNothing);
+  });
+
+  testWidgets('Settings links to the privacy policy', (tester) async {
+    phone(tester);
+    final launched = <Object?>[];
+    final original = UrlLauncherPlatform.instance;
+    UrlLauncherPlatform.instance = _FakeLauncher(launched);
+    addTearDown(() => UrlLauncherPlatform.instance = original);
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.dragUntilVisible(find.text('Privacy policy'), find.byType(ListView).last, const Offset(0, -200));
+    await tester.tap(find.text('Privacy policy'));
+    await tester.pumpAndSettle();
+    expect(launched, ['https://ismailfarisi.github.io/habbit_tracker/privacy.html']);
   });
 
   testWidgets('requesting the settings tab opens the Settings page', (tester) async {

@@ -367,7 +367,7 @@ class _LocationStepState extends State<_LocationStep> {
       children: [
         const _Title(
           'Where do you pray?',
-          'Prayer times are calculated on your phone from your location. It never leaves the device.',
+          'Prayer times are calculated on your phone. Your location is saved with your settings, which your phone’s own backup may include.',
         ),
         if (s.hasLocation)
           Card(

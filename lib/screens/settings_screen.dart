@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../logic/prayer_status.dart';
@@ -347,6 +348,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  static final _privacyPolicy = Uri.parse('https://ismailfarisi.github.io/habbit_tracker/privacy.html');
+
+  Future<void> _openPrivacyPolicy() async {
+    var opened = false;
+    try {
+      opened = await launchUrl(_privacyPolicy, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // No browser: show the address instead.
+    }
+    if (!opened) _snack('Open $_privacyPolicy in a browser.');
+  }
+
+  Widget _privacyTile() => ListTile(
+    leading: const Icon(Icons.privacy_tip_outlined),
+    title: const Text('Privacy policy'),
+    subtitle: const Text('What is stored and what can leave this phone'),
+    trailing: const Icon(Icons.open_in_new),
+    onTap: _openPrivacyPolicy,
+  );
+
   void _open(SettingsSection section) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -406,7 +427,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
       if (_search.trim().isNotEmpty) ...[
-        if (matches.isEmpty) const ListTile(title: Text('No settings match')),
+        if ('privacy policy'.contains(_search.trim().toLowerCase())) _privacyTile()
+        else if (matches.isEmpty) const ListTile(title: Text('No settings match')),
         for (final s in matches) _entry(s, keywords[s] ?? ''),
       ] else ...[
       _header('Your day'),
@@ -433,6 +455,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _header('Data'),
       _entry(SettingsSection.backup, 'Portable backup, on-device recovery and erase'),
       _entry(SettingsSection.diagnostics, _diagnostics.enabled ? 'Collecting on this phone' : 'Off'),
+      _privacyTile(),
       const SizedBox(height: 24),
       ],
     ];
