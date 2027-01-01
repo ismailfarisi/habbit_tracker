@@ -130,23 +130,28 @@ class NotificationService {
     tzdata.initializeTimeZones();
     await _updateTimezone();
 
-    await _plugin.initialize(
-      settings: InitializationSettings(
-        android: const AndroidInitializationSettings('@mipmap/ic_launcher'),
-        iOS: DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-          notificationCategories: [for (final action in ReminderAction.values) action.category],
+    // Runs before the first frame: a failure here must not stop the app opening.
+    try {
+      await _plugin.initialize(
+        settings: InitializationSettings(
+          android: const AndroidInitializationSettings('ic_notification'),
+          iOS: DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+            notificationCategories: [for (final action in ReminderAction.values) action.category],
+          ),
         ),
-      ),
-      onDidReceiveNotificationResponse: (r) {
-        _noteWakeTap(r);
-        onResponse?.call(r);
-      },
-      onDidReceiveBackgroundNotificationResponse: notificationActionBackground,
-    );
-    _ready = true;
+        onDidReceiveNotificationResponse: (r) {
+          _noteWakeTap(r);
+          onResponse?.call(r);
+        },
+        onDidReceiveBackgroundNotificationResponse: notificationActionBackground,
+      );
+      _ready = true;
+    } catch (e) {
+      debugPrint('Notifications are unavailable: $e');
+    }
   }
 
   Future<void> _updateTimezone() async {
