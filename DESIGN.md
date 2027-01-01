@@ -3,7 +3,7 @@ name: Daily Discipline
 description: Calm, adaptive habit tracker with agent-built habits
 colors:
   teal-seed: "#0F766E"
-  surface-light: "#F2F5F4"
+  surface-light: "#FFF9F2"
   surface-dark: "#0B0F0E"
   card-light: "#FFFFFF"
   card-dark: "#131A19"
@@ -11,7 +11,7 @@ colors:
   field-dark: "#1F2928"
   amber-light: "#B45309"
   amber-dark: "#FBBF24"
-  amber-container-light: "#FEF3C7"
+  amber-container-light: "#FFDFBF"
   amber-container-dark: "#3A2E14"
 typography:
   headline:
@@ -77,7 +77,7 @@ The app is adaptive. The brand layer (teal palette, Inter, rounded cards, the To
 
 **Key Characteristics:**
 - One large action per screen at most; in-card and row actions are compact.
-- Tonal layering instead of shadows; the floating navigation bar is the only shadowed element.
+- Use subtle borders around cards and a full-width bottom navigation bar.
 - Drawn icons for app sections; emoji only for user/agent-created habits.
 - Light and dark are equal citizens and follow the system by default.
 
@@ -86,8 +86,8 @@ The app is adaptive. The brand layer (teal palette, Inter, rounded cards, the To
 Material 3 scheme generated from the teal seed `#0F766E`, with custom surfaces and an amber tertiary.
 
 - **Primary (teal):** brand, selection, progress, primary buttons.
-- **Tertiary (amber):** setup banners, streak freezes and "Free" tags only. Never decorative.
-- **Surfaces:** off-white `#F2F5F4` page with white cards (light); near-black `#0B0F0E` page with `#131A19` cards and a faint outline (dark).
+- **Tertiary (amber):** the Add habit action, setup banners, streak freezes and late entries.
+- **Surfaces:** off-white `#FFF9F2` page with white cards (light); near-black `#0B0F0E` page with `#131A19` cards and a faint outline (dark).
 - **Fields and badges:** `surfaceContainerHigh`.
 
 ## Typography
@@ -97,13 +97,13 @@ Inter (bundled), Material type scale. Headlines w800 with negative tracking, tit
 ## Layout
 
 - Page padding 16; cards stack with 14 between them; card padding 16.
-- Today is ordered by what is due next; finished items collapse into "Done today".
+- Today is ordered by what is due next; other pending items are visible under "More for today" and finished items collapse into "Done".
 - A screen title lives in the app bar (tab name), never repeated as a heading in the body.
 - Minimum touch target 48dp (Android) / 44pt (iOS) regardless of visual size.
 
 ## Elevation & Depth
 
-Flat. Hierarchy comes from surface tone (page → card → field). The floating navigation bar has one soft shadow (0 8 24, 8% light / 40% dark).
+Flat. Hierarchy comes from surface tone (page → card → field). Keep the navigation bar flat and separate it from the page with a fine divider.
 
 ## Shapes
 
@@ -115,7 +115,7 @@ Cards 24, sheets and dialogs 28, fields and default buttons 14, icon tiles 12, c
 - **SectionCard:** 36px tinted icon tile + title + optional `CountBadge`; children below.
 - **CountBadge:** small pill for counts/times in a card header, replaces Chips.
 - **Banners:** amber container, icon, one sentence, one text action.
-- **Navigation:** floating rounded `NavigationBar` on Android; `CupertinoTabBar` on iOS.
+- **Navigation:** full-width `NavigationBar` on Android; `CupertinoTabBar` on iOS.
 - **Controls:** `Switch.adaptive`, `SwitchListTile.adaptive`, `Slider.adaptive`, `CircularProgressIndicator.adaptive`, `confirmDialog` (Material dialog / Cupertino alert).
 
 ## Do's and Don'ts

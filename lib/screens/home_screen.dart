@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/customize_today.dart';
 import 'chat_screen.dart';
 import 'plan_screen.dart';
 import 'settings_screen.dart';
@@ -26,10 +27,10 @@ class HomeScreen extends StatefulWidget {
   static const settingsTab = 4;
 
   static final tabs = <HomeTab>[
-    HomeTab('Today', Icons.today_outlined, Icons.today, (s, goTo) => TodayScreen(state: s, onNavigate: goTo)),
+    HomeTab('Today', Icons.home_outlined, Icons.home_rounded, (s, goTo) => TodayScreen(state: s, onNavigate: goTo)),
     HomeTab('Plan', Icons.event_note_outlined, Icons.event_note, (s, _) => PlanScreen(state: s)),
     HomeTab('Chat', Icons.chat_bubble_outline, Icons.chat_bubble, (s, _) => ChatScreen(state: s)),
-    HomeTab('Progress', Icons.insights_outlined, Icons.insights, (s, _) => ProgressScreen(state: s)),
+    HomeTab('Progress', Icons.bar_chart_outlined, Icons.bar_chart_rounded, (s, _) => ProgressScreen(state: s)),
   ];
 
   final AppState state;
@@ -86,6 +87,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       appBar: AppBar(
         title: Text(HomeScreen.tabs[_tab].label),
         actions: [
+          if (_tab == HomeScreen.todayTab)
+            IconButton(
+              tooltip: 'Customize',
+              icon: const Icon(Icons.tune_rounded),
+              onPressed: () => customizeToday(context, widget.state),
+            ),
           IconButton(
             tooltip: 'Settings',
             icon: Icon(ios ? CupertinoIcons.gear : Icons.settings_outlined),
@@ -127,22 +134,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   BottomNavigationBarItem(icon: Icon(t.icon), activeIcon: Icon(t.selectedIcon), label: t.label),
               ],
             )
-          : SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.4 : 0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(28),
+          : DecoratedBox(
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: Theme.of(context).dividerColor))),
               child: NavigationBar(
                 selectedIndex: _tab,
                 onDestinationSelected: goTo,
@@ -152,9 +145,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ],
               ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }

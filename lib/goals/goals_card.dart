@@ -47,12 +47,17 @@ class GoalsCard extends StatelessWidget {
           children: [
             Row(
               children: [
+                Icon(Icons.flag_outlined, color: t.colorScheme.primary, size: 21),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Goals${goals.isEmpty ? '' : ' · ${goals.length}'}',
-                    style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                    style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, fontSize: 18),
                   ),
                 ),
+                if (!showCreate)
+                  IconButton(tooltip: 'Create a goal', icon: const Icon(Icons.add_rounded),
+                    onPressed: () => startPlanGoal(context, state)),
                 if (showCreate) TextButton.icon(
                   key: const Key('new-goal'),
                   onPressed: () => showLocalGoalEditor(context, state),
@@ -65,7 +70,7 @@ class GoalsCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Text(
-                  'Choose an outcome and the first practice that will move it forward.',
+                  'Set a goal and choose your first practice.',
                   style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant),
                 ),
               ),
@@ -209,8 +214,13 @@ class _GoalTile extends StatelessWidget {
           children: [
             Row(
               children: [
-                Text(goal.emoji, style: const TextStyle(fontSize: 20)),
-                const SizedBox(width: 8),
+                if (goal.emoji.isNotEmpty) ...[
+                  if (goal.emoji == '🎯')
+                    Icon(Icons.track_changes_rounded, size: 20, color: t.colorScheme.primary)
+                  else
+                    Text(goal.emoji, style: const TextStyle(fontSize: 20)),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(child: Text(goal.title, style: t.textTheme.titleSmall)),
                 if (goal.reviewDue(now))
                   TextButton(

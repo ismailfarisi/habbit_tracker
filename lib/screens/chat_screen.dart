@@ -599,18 +599,24 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scroll = ScrollController();
 
   static const _goalSuggestions = [
-    'What should I focus on today?',
-    'Plan my next week',
-    'How am I doing so far?',
+    (Icons.center_focus_strong_rounded, 'What should I focus on today?'),
+    (Icons.date_range_outlined, 'Plan my next week'),
+    (Icons.insights_rounded, 'How am I doing so far?'),
   ];
   static const _suggestions = [
-    'Help me memorise Juz Amma in 6 months',
-    'Remind me to call my mother tomorrow at 8pm',
-    'I mumble in meetings, build me a daily practice',
-    'Drink 2L of water every day',
-    'I prayed Fajr late yesterday',
-    'How did my week go?',
+    (Icons.menu_book_rounded, 'Help me memorise Juz Amma in 6 months'),
+    (Icons.calendar_month_outlined, 'Plan my next week'),
+    (Icons.insights_rounded, 'How did my week go?'),
+    (Icons.water_drop_outlined, 'Drink 2L of water every day'),
+    (Icons.notifications_none_rounded, 'Remind me to call my mother tomorrow at 8pm'),
+    (Icons.record_voice_over_outlined, 'I mumble in meetings, build me a daily practice'),
+    (Icons.mosque_outlined, 'I prayed Fajr late yesterday'),
   ];
+
+  void _insertPrompt(String prompt) {
+    final draft = _input.text.trimRight();
+    _chat.setDraft(draft.isEmpty ? prompt : '$draft\n$prompt');
+  }
 
   @override
   void initState() {
@@ -661,7 +667,7 @@ class _ChatScreenState extends State<ChatScreen> {
   );
 
   void _send() {
-    if (_chat.busy || _input.text.trim().isEmpty) return;
+    if (_chat.busy || widget.state.apiKey.trim().isEmpty || _input.text.trim().isEmpty) return;
     FocusScope.of(context).unfocus();
     _chat.send(_input.text, review: _review);
   }
@@ -762,35 +768,40 @@ class _ChatScreenState extends State<ChatScreen> {
       builder: (context, _) {
         final t = Theme.of(context);
         final offline = state.apiKey.trim().isEmpty;
-        return Column(
+        final c = t.colorScheme;
+        final compact = MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom < 480;
+        return LayoutBuilder(builder: (context, constraints) {
+          final short = constraints.maxHeight < 245;
+          return Column(
           children: [
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
-              Expanded(child: Text(_chat.scopeTitle, key: const Key('chat-title'), maxLines: 2,
-                overflow: TextOverflow.ellipsis, style: t.textTheme.titleMedium)),
-              IconButton(key: const Key('chat-history'), tooltip: 'History', icon: const Icon(Icons.history),
+            if (!short) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 10, 0), child: Row(children: [
+              if (!compact) ...[
+                CircleAvatar(radius: 20, backgroundColor: c.primaryContainer,
+                  child: Icon(Icons.auto_awesome_rounded, color: c.onPrimaryContainer, size: 20)),
+                const SizedBox(width: 10),
+              ],
+              Expanded(child: Text(_chat.scopeTitle, key: const Key('chat-title'), maxLines: compact ? 1 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+              IconButton(key: const Key('chat-history'), tooltip: 'History', icon: const Icon(Icons.history_rounded),
                 onPressed: _chat.busy ? null : _openHistory),
-              IconButton(key: const Key('new-chat'), tooltip: 'New chat', icon: const Icon(Icons.add_comment_outlined),
+              IconButton(key: const Key('new-chat'), tooltip: 'New chat', icon: const Icon(Icons.edit_square),
                 onPressed: _chat.busy ? null : _chat.newChat),
             ])),
-            Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-              key: const Key('chat-context'), onPressed: _chat.busy ? null : _context,
-              icon: const Icon(Icons.tune, size: 18),
-              label: Text('OpenRouter · ${_chat.sharedLabel}', maxLines: 2, overflow: TextOverflow.ellipsis),
-            )),
             if (_chat.busy) const LinearProgressIndicator(minHeight: 2),
             Expanded(child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               key: const Key('chat-list'), controller: _scroll,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               children: [
-                if (_chat.items.isEmpty && offline) AiKeyEmptyState(state: state),
-                if (_chat.items.isEmpty && !offline) ...[
-                  Text(_chat.goal == null ? 'What should we set up?' : 'Ask about your plan', style: t.textTheme.titleLarge),
-                  const SizedBox(height: 12),
-                  Wrap(spacing: 8, runSpacing: 4, children: [
-                    for (final s in _chat.goal == null ? _suggestions : _goalSuggestions)
-                      ActionChip(label: Text(s), onPressed: () => _chat.setDraft(s)),
-                  ]),
-                ],
+                if (_chat.items.isEmpty && offline)
+                  Card(child: Padding(padding: const EdgeInsets.all(14), child: AiKeyEmptyState(state: state))),
+                if (_chat.items.isEmpty && _chat.failure == null)
+                  _CoachStarters(
+                    goal: _chat.goal != null, showBanner: !offline,
+                    suggestions: _chat.goal == null ? _suggestions : _goalSuggestions,
+                    onChoose: _insertPrompt,
+                  ),
                 for (final it in _chat.items) _ItemView(chat: _chat, item: it),
                 if (_chat.failure case final error?)
                   ListTile(contentPadding: EdgeInsets.zero, title: Text(error), subtitle: Wrap(spacing: 8, children: [
@@ -803,39 +814,114 @@ class _ChatScreenState extends State<ChatScreen> {
               ],
             )),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('chat-input'),
-                      controller: _input,
-                      readOnly: _chat.busy,
-                      minLines: 1,
-                      maxLines: 4,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _send(),
-                      decoration: InputDecoration(
-                        hintText: 'Message your coach',
-                        border: const OutlineInputBorder(),
-                        suffixIcon: _chat.busy ? null : VoiceInputButton(key: const Key('chat-tab-voice'), controller: _input),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    key: const Key('chat-send'),
-                    tooltip: 'Send',
-                    onPressed: _chat.busy || offline || _input.text.trim().isEmpty ? null : _send,
-                    icon: const Icon(Icons.send),
-                  ),
-                ],
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                key: const Key('chat-context'), onPressed: _chat.busy ? null : _context,
+                style: compactButton,
+                icon: const Icon(Icons.lock_outline_rounded),
+                label: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(child: Text('OpenRouter · ${_chat.sharedLabel}', maxLines: compact ? 1 : 2, overflow: TextOverflow.ellipsis)),
+                  const Icon(Icons.expand_more_rounded),
+                ]),
+              )),
+            ),
+            Container(
+              margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+              padding: const EdgeInsets.fromLTRB(14, 4, 5, 4),
+              decoration: BoxDecoration(
+                color: c.surfaceContainerLow,
+                border: Border.all(color: c.outlineVariant),
+                borderRadius: BorderRadius.circular(26),
               ),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                Expanded(child: TextField(
+                  key: const Key('chat-input'),
+                  controller: _input,
+                  readOnly: _chat.busy,
+                  minLines: 1,
+                  maxLines: short ? 1 : compact ? 2 : 4,
+                  textInputAction: offline ? TextInputAction.newline : TextInputAction.send,
+                  onSubmitted: (_) => _send(),
+                  decoration: InputDecoration.collapsed(hintText: offline ? 'Write a draft' : 'Message your coach',
+                    hintStyle: t.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant)),
+                )),
+                if (!_chat.busy) VoiceInputButton(key: const Key('chat-tab-voice'), controller: _input),
+                IconButton.filled(
+                  key: const Key('chat-send'),
+                  tooltip: 'Send',
+                  onPressed: _chat.busy || offline || _input.text.trim().isEmpty ? null : _send,
+                  icon: const Icon(Icons.arrow_upward_rounded),
+                ),
+              ]),
             ),
           ],
         );
+        });
       },
     );
+  }
+}
+
+class _CoachStarters extends StatelessWidget {
+  final bool goal;
+  final bool showBanner;
+  final List<(IconData, String)> suggestions;
+  final ValueChanged<String> onChoose;
+  const _CoachStarters({required this.showBanner, required this.goal, required this.suggestions, required this.onChoose});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final c = t.colorScheme;
+    Widget prompt((IconData, String) item, int i) {
+      final warm = i % 3 == 1;
+      return ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        leading: Container(
+          width: 38, height: 38, alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            color: warm ? c.tertiaryContainer : c.primaryContainer,
+          ),
+          child: Icon(item.$1, size: 20, color: warm ? c.onTertiaryContainer : c.onPrimaryContainer),
+        ),
+        title: Text(item.$2, style: t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+        trailing: Icon(Icons.north_west_rounded, color: c.onSurfaceVariant, size: 18),
+        onTap: () => onChoose(item.$2),
+      );
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (showBanner) Container(
+        alignment: Alignment.centerLeft,
+        constraints: const BoxConstraints(minHeight: 114),
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
+        decoration: BoxDecoration(
+          color: const Color(0xff003637), borderRadius: BorderRadius.circular(22),
+          image: const DecorationImage(image: AssetImage('assets/dusk.webp'),
+            fit: BoxFit.cover, alignment: Alignment.centerRight, opacity: .85),
+        ),
+        child: FractionallySizedBox(widthFactor: .62, child: Text(
+          goal ? 'Ask about your plan' : 'What’s on your mind?',
+          style: t.textTheme.headlineSmall?.copyWith(color: Colors.white, height: 1.12),
+        )),
+      ),
+      if (showBanner) const SizedBox(height: 16),
+      Text('Try a prompt', style: t.textTheme.titleMedium?.copyWith(fontSize: 18, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 3),
+      Text('Tap to add it to your draft.', style: t.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant)),
+      const SizedBox(height: 10),
+      Card(child: Column(children: [
+        for (final (i, item) in suggestions.take(4).indexed) ...[
+          if (i > 0) const Divider(height: 1, indent: 66, endIndent: 14),
+          prompt(item, i),
+        ],
+        if (suggestions.length > 4)
+          ExpansionTile(
+            title: Text('More ideas', style: t.textTheme.labelLarge?.copyWith(color: c.primary)),
+            children: [for (final (i, item) in suggestions.skip(4).indexed) prompt(item, i)],
+          ),
+      ])),
+    ]);
   }
 }
 
@@ -849,10 +935,17 @@ class _ItemView extends StatelessWidget {
         key: key,
         alignment: user ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          margin: const EdgeInsets.symmetric(vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
           constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.82),
-          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(
+            color: color,
+            border: user ? null : Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .55)),
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(20), topRight: const Radius.circular(20),
+              bottomLeft: Radius.circular(user ? 20 : 5), bottomRight: Radius.circular(user ? 5 : 20),
+            ),
+          ),
           child: child,
         ),
       );
@@ -867,16 +960,16 @@ class _ItemView extends StatelessWidget {
           context,
           user: true,
           color: c.primary,
-          child: Text(item.text, style: TextStyle(color: c.onPrimary)),
+          child: Text(item.text, style: TextStyle(color: c.onPrimary, height: 1.45, fontSize: 15)),
         );
       case 'assistant':
         return _bubble(
           context,
           user: false,
-          color: c.surfaceContainerHighest,
+          color: c.surfaceContainerLow,
           child: item.text.isEmpty
               ? const SizedBox(width: 24, height: 16, child: LinearProgressIndicator())
-              : SimpleMarkdown(item.text, style: TextStyle(color: c.onSurface)),
+              : SimpleMarkdown(item.text, style: TextStyle(color: c.onSurface, height: 1.45, fontSize: 15)),
         );
       case 'error':
         return _bubble(
@@ -893,7 +986,7 @@ class _ItemView extends StatelessWidget {
       context,
       key: ValueKey('tool-${item.id}'),
       user: false,
-      color: c.surfaceContainerHighest,
+      color: c.surfaceContainerLow,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

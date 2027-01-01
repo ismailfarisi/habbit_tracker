@@ -7,7 +7,7 @@ import 'add_habit_sheet.dart';
 /// Shown instead of an AI surface when no OpenRouter key is set. Habit
 /// templates keep working without a key.
 class AiKeyEmptyState extends StatelessWidget {
-  static const message = 'Add an AI key in Settings to let the coach build habits for you';
+  static const message = 'Connect your coach';
 
   final AppState state;
 
@@ -28,7 +28,7 @@ class AiKeyEmptyState extends StatelessWidget {
           Text(message, textAlign: TextAlign.center, style: t.textTheme.titleMedium),
           const SizedBox(height: 4),
           Text(
-            'The coach uses your own OpenRouter key. Until then you can add habits from the ready-made templates.',
+            'Add your OpenRouter key to send messages. You can still write drafts and use habit templates offline.',
             textAlign: TextAlign.center,
             style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant),
           ),
