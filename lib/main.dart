@@ -98,7 +98,7 @@ class _AppGenerationState extends State<_AppGeneration> {
   Widget build(BuildContext context) {
     final state = widget.state;
     return MaterialApp(
-        title: 'Daily Discipline',
+        title: 'Daily Ibadah',
         navigatorKey: _navigator,
         builder: (_, navigator) => _VoiceActivity(child: navigator!),
         debugShowCheckedModeBanner: false,

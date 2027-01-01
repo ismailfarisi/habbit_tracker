@@ -177,7 +177,7 @@ void main() {
       final state = await loadState();
       final svc = BackupService(state.storage, documents: () async => docs, clock: () => DateTime(2026, 5, 1, 8));
       final f = await svc.writeExportFile(dir: docs);
-      expect(f.path, endsWith('daily-discipline-backup-20260501.json'));
+      expect(f.path, endsWith('daily-ibadah-backup-20260501.json'));
       expect(Storage.describeBackup(f.readAsStringSync()).version, 2);
     });
 
@@ -185,7 +185,7 @@ void main() {
       final b = AutoBackup.parse(File('/x/backup-20261116-073005-daily.json'))!;
       expect(b.at, DateTime(2026, 11, 16, 7, 30, 5));
       expect(b.reason, BackupService.dailyReason);
-      expect(AutoBackup.parse(File('/x/daily-discipline-backup-20261116.json')), isNull);
+      expect(AutoBackup.parse(File('/x/daily-ibadah-backup-20261116.json')), isNull);
     });
   });
 
@@ -251,7 +251,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Import backup file'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Not a Daily Discipline backup'), findsOneWidget);
+      expect(find.textContaining('Not a Daily Ibadah backup'), findsOneWidget);
       expect(find.text('Restore backup?'), findsNothing);
       expect(state.habits.single.title, 'Drink water');
     });

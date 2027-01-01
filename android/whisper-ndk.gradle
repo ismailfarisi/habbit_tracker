@@ -1,0 +1,5 @@
+pluginManager.withPlugin('com.android.library') {
+    androidComponents.finalizeDsl { library ->
+        library.ndkVersion = '29.0.14206865'
+    }
+}

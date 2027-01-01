@@ -51,7 +51,7 @@ class WidgetSlot {
 
   Map<String, dynamic> toJson() => {
         'from': from.millisecondsSinceEpoch,
-        'label': setup == null ? (due ? 'Pray now' : (tomorrow ? 'Next prayer, tomorrow' : 'Next prayer')) : 'Daily Discipline',
+        'label': setup == null ? (due ? 'Pray now' : (tomorrow ? 'Next prayer, tomorrow' : 'Next prayer')) : 'Daily Ibadah',
         'prayer': setup ?? prayerLabel(prayer, at),
         'time': setup == null ? '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}' : '',
         'score': 'Today $score',

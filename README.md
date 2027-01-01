@@ -1,4 +1,4 @@
-# Daily Discipline: your personal Islamic growth companion
+# Daily Ibadah: your personal Islamic growth companion
 
 *Build better habits. Strengthen your connection with Allah. Improve yourself, one day at a time.* The app encourages consistency, not perfection: a missed day is a day to begin again, and the coach suggests a lighter next step instead of guilt.
 
@@ -66,13 +66,9 @@ The schedule covers up to 8 days ahead (the 60 soonest reminders, because iOS al
 
 The model defaults to `openai/gpt-4o-mini`, which is cheap and good enough. You can enter any model ID from <https://openrouter.ai/models>. Creating tasks needs a model that supports **tool calling**; most do, but some free models don't, and the app tells you if so. The API key is stored encrypted on the device and sent only to `openrouter.ai`.
 
-### Get the APK without installing Flutter
+### Android internal testing
 
-Every push builds the app with GitHub Actions and publishes it to the **Latest build** release:
-
-<https://github.com/ismailfarisi/habbit_tracker/releases/tag/latest-build>
-
-Open that page on your phone, download `daily-discipline.apk`, and open it to install. Android asks you to allow installs from your browser the first time.
+Pushes and pull requests validate Android builds without publishing a release. See [Android signing and release](docs/android-release.md) for manual builds. Distribute through Google Play internal testing only.
 
 ## Project layout
 

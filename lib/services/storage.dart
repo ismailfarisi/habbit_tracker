@@ -218,10 +218,10 @@ class Storage {
     try {
       decoded = jsonDecode(raw);
     } on FormatException {
-      throw const FormatException('Not a Daily Discipline backup (the file is not JSON)');
+      throw const FormatException('Not a Daily Ibadah backup (the file is not JSON)');
     }
     if (decoded is! Map<String, dynamic> || decoded['app'] != 'daily-discipline') {
-      throw const FormatException('Not a Daily Discipline backup');
+      throw const FormatException('Not a Daily Ibadah backup');
     }
     final j = decoded;
     final version = j['version'] ?? 1;
