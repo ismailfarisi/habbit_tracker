@@ -93,4 +93,7 @@ List<Task> upcomingTasks(List<Task> tasks, DateTime today) {
 
 int nextTaskSeq(List<Task> tasks) => tasks.fold(0, (m, t) => t.seq > m ? t.seq : m) + 1;
 
-String newTaskId() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+int _idSeq = 0;
+
+/// The counter keeps ids unique when the clock has not moved between calls.
+String newTaskId() => '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${(_idSeq++).toRadixString(36)}';

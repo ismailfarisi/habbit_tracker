@@ -1,0 +1,7 @@
+# Copy to android/key.properties (ignored by Git) and fill in. Never commit the copy.
+# Use forward slashes in the path. Type any backslash in a password twice (\\).
+storeFile=C:/path/to/upload-keystore.jks
+storePassword=
+keyAlias=upload
+# Leave empty if it is the same as storePassword.
+keyPassword=

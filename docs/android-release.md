@@ -7,7 +7,7 @@ Use **Actions → Android builds** for Daily Ibadah. Pushes and pull requests bu
 - For Google Play, enable [Play App Signing](https://developer.android.com/studio/publish/app-signing). Let Google manage the app signing key and use a separate **upload key** here.
 - For an existing Play app, match the upload certificate in Play Console. If the key is lost, request an upload key reset before using a replacement.
 - For direct APK distribution, Android updates must match the installed signing certificate. An APK signed with the upload key normally cannot update a Play-installed copy. For Play testing, use an internal testing track. Back up local data before switching from a debug-signed preview.
-- Keep an encrypted offline backup of the keystore and store its passwords in a password manager. Never commit the file, its Base64 text, or the passwords. Local release builds are unsigned by default. Set `ANDROID_PREVIEW_BUILD=true` only for disposable debug-signed release previews.
+- Keep an encrypted offline backup of the keystore and store its passwords in a password manager. Never commit the file, its Base64 text, or the passwords. Local release builds are unsigned unless `android/key.properties` is filled in (see below). Set `ANDROID_PREVIEW_BUILD=true` only for disposable debug-signed release previews.
 
 ## First-time setup
 
@@ -39,6 +39,10 @@ gh secret set ANDROID_KEYSTORE_PASSWORD --repo "$repo" --env android-production
 gh secret set ANDROID_KEY_ALIAS --repo "$repo" --env android-production
 gh secret set ANDROID_KEY_PASSWORD --repo "$repo" --env android-production
 ```
+
+## Signing local builds in Gradle
+
+Copy `android/key.properties.example` to `android/key.properties` and fill in `storeFile` and `storePassword`. Git ignores the copy. It holds the password in plain text, so keep it on a trusted computer only. `flutter build appbundle --release` then produces a signed bundle, and the `jarsigner` signing step below is not needed. Without the file, release builds stay unsigned.
 
 ## Private internal testing from a local checkout
 

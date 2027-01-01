@@ -58,6 +58,10 @@ Task task(String id, {String? date, String? time, Repeat repeat = Repeat.none, L
     Task(id: id, seq: seq, title: id, date: date, time: time, repeat: repeat, weekdays: weekdays);
 
 void main() {
+  test('tasks created in the same instant get different ids', () {
+    expect({for (var i = 0; i < 5000; i++) newTaskId()}, hasLength(5000));
+  });
+
   final now = DateTime(2026, 11, 10, 9, 0); // a Tuesday
 
   group('task schedule', () {
