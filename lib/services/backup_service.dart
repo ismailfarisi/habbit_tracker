@@ -192,7 +192,7 @@ class BackupService {
     final f = await writeExportFile(contents: contents);
     final r = await SharePlus.instance.share(ShareParams(
       files: [XFile(f.path, mimeType: 'application/json')],
-      subject: 'Daily Discipline backup',
+      subject: 'Daily Ibadah backup',
       sharePositionOrigin: origin,
     ));
     return r.status != ShareResultStatus.dismissed;
@@ -200,17 +200,17 @@ class BackupService {
 
   /// Lets the user pick a backup file and returns its text (null if cancelled).
   static Future<String?> pickBackupFile() async {
-    final f = await FilePicker.pickFile(dialogTitle: 'Choose a Daily Discipline backup');
+    final f = await FilePicker.pickFile(dialogTitle: 'Choose a Daily Ibadah backup');
     if (f == null) return null;
     final bytes = await f.xFile.readAsBytes();
     try {
       return utf8.decode(bytes);
     } on FormatException {
-      throw const FormatException('Not a Daily Discipline backup (the file is not text)');
+      throw const FormatException('Not a Daily Ibadah backup (the file is not text)');
     }
   }
 
-  static String exportFileName(DateTime at) => 'daily-discipline-backup-${_stamp(at).substring(0, 8)}.json';
+  static String exportFileName(DateTime at) => 'daily-ibadah-backup-${_stamp(at).substring(0, 8)}.json';
 
   static bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 

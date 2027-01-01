@@ -25,7 +25,7 @@ const _v1Logs = {
 };
 
 String _v1Backup() => jsonEncode({
-  'app': 'daily-discipline',
+  'app': 'daily-ibadah',
   'version': 1,
   'settings': Settings(trainingGoalMin: 15).toJson(),
   'logs': _v1Logs,
@@ -78,10 +78,10 @@ void main() {
 
       expect(() => Storage.describeBackup('not json'), throwsFormatException);
       expect(() => Storage.describeBackup('{"app":"other"}'), throwsFormatException);
-      expect(() => Storage.describeBackup('{"app":"daily-discipline","version":1}'), throwsFormatException);
+      expect(() => Storage.describeBackup('{"app":"daily-ibadah","version":1}'), throwsFormatException);
       expect(
         () =>
-            Storage.describeBackup(jsonEncode({'app': 'daily-discipline', 'version': 99, 'settings': {}, 'logs': {}})),
+            Storage.describeBackup(jsonEncode({'app': 'daily-ibadah', 'version': 99, 'settings': {}, 'logs': {}})),
         throwsFormatException,
       );
     });
@@ -89,7 +89,7 @@ void main() {
     test('a newer-version backup is rejected and nothing changes', () async {
       final state = await loadState();
       await state.upsertHabit(habitFromTemplate(waterTemplate));
-      final newer = jsonEncode({'app': 'daily-discipline', 'version': 3, 'settings': {}, 'logs': {}, 'habits': []});
+      final newer = jsonEncode({'app': 'daily-ibadah', 'version': 3, 'settings': {}, 'logs': {}, 'habits': []});
       await expectLater(state.importBackup(newer), throwsFormatException);
       expect(state.storage.loadHabits(), hasLength(1));
     });
@@ -177,7 +177,7 @@ void main() {
       final state = await loadState();
       final svc = BackupService(state.storage, documents: () async => docs, clock: () => DateTime(2026, 5, 1, 8));
       final f = await svc.writeExportFile(dir: docs);
-      expect(f.path, endsWith('daily-discipline-backup-20260501.json'));
+      expect(f.path, endsWith('daily-ibadah-backup-20260501.json'));
       expect(Storage.describeBackup(f.readAsStringSync()).version, 2);
     });
 
@@ -185,7 +185,7 @@ void main() {
       final b = AutoBackup.parse(File('/x/backup-20261116-073005-daily.json'))!;
       expect(b.at, DateTime(2026, 11, 16, 7, 30, 5));
       expect(b.reason, BackupService.dailyReason);
-      expect(AutoBackup.parse(File('/x/daily-discipline-backup-20261116.json')), isNull);
+      expect(AutoBackup.parse(File('/x/daily-ibadah-backup-20261116.json')), isNull);
     });
   });
 
@@ -251,7 +251,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Import backup file'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Not a Daily Discipline backup'), findsOneWidget);
+      expect(find.textContaining('Not a Daily Ibadah backup'), findsOneWidget);
       expect(find.text('Restore backup?'), findsNothing);
       expect(state.habits.single.title, 'Drink water');
     });

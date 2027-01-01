@@ -1,6 +1,6 @@
 # Android signing and release
 
-Use **Actions → Android builds** for Daily Discipline. Pushes and pull requests build preview APKs without the upload key. A push to the default branch also refreshes the public `latest-build` preview. The manual workflow builds a signed APK and Android App Bundle (AAB) as artifacts. It never submits to Google Play.
+Use **Actions → Android builds** for Daily Ibadah. Pushes and pull requests build preview APKs without the upload key. These checks do not publish preview downloads. The manual workflow builds a signed APK and Android App Bundle (AAB) as artifacts. It never submits to Google Play.
 
 ## Choose the key
 
@@ -45,5 +45,5 @@ gh secret set ANDROID_KEY_PASSWORD --repo "$repo" --env android-production
 1. Merge the workflow into the default branch. Set the version name in `pubspec.yaml`.
 2. Open [Android builds](https://github.com/ismailfarisi/habbit_tracker/actions/workflows/build.yml) and select **Run workflow** on the default branch. Enter a positive version code greater than all previous uploads, up to 2100000000.
 3. Review the commit before approving the environment. The build job runs Flutter without signing secrets. A separate runner downloads the unsigned files, signs and verifies them, and removes the temporary keystore on exit.
-4. Download **signed-android-<version code>** within seven days. It contains `daily-discipline.aab`, `daily-discipline.apk` and `SHA256SUMS`. The unsigned intermediate expires after one day. Treat workflow artifacts in this public repository as public.
+4. Download **signed-android-<version code>** within seven days. It contains `daily-ibadah.aab`, `daily-ibadah.apk` and `SHA256SUMS`. The unsigned intermediate expires after one day. Treat workflow artifacts in this public repository as public.
 5. Compare the printed signer SHA-256 fingerprint with the upload certificate in Play Console before uploading the AAB. Use the APK only for direct testing with a compatible signing certificate.

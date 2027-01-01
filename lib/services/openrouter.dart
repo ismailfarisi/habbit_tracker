@@ -79,7 +79,7 @@ class OpenRouterClient {
         'Authorization': 'Bearer ${apiKey.trim()}',
         'Content-Type': 'application/json',
         'HTTP-Referer': 'https://github.com/ismailfarisi/habbit_tracker',
-        'X-Title': 'Daily Discipline',
+        'X-Title': 'Daily Ibadah',
       })
       ..body = jsonEncode({
         'model': model,

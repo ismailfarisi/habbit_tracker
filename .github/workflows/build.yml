@@ -44,7 +44,7 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       - name: Install NDK for whisper_ggml
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.13113456"'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865"'
 
       - name: Build preview APK
         if: github.event_name != 'workflow_dispatch'
@@ -56,13 +56,8 @@ jobs:
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep 30
           done
-          cp build/app/outputs/flutter-apk/app-release.apk daily-discipline.apk
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: github.event_name != 'workflow_dispatch'
-        with:
-          name: daily-discipline-apk
-          path: daily-discipline.apk
-          if-no-files-found: error
+          flutter build appbundle --release --no-pub
+          test -s build/app/outputs/bundle/release/app-release.aab
 
       - name: Build unsigned release files
         if: github.event_name == 'workflow_dispatch'
@@ -81,27 +76,6 @@ jobs:
           path: unsigned/
           retention-days: 1
           if-no-files-found: error
-
-  publish-preview:
-    needs: build
-    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
-        with:
-          name: daily-discipline-apk
-      - name: Refresh existing preview download
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          if ! gh release view latest-build >/dev/null 2>&1; then
-            gh release create latest-build --target "$GITHUB_SHA" --prerelease --title "Latest preview" --notes "Debug-signed preview APK"
-          fi
-          gh release upload latest-build daily-discipline.apk --clobber
-          gh release edit latest-build --title "Latest preview" --notes "Debug-signed preview from $GITHUB_SHA"
 
   sign:
     needs: build
@@ -138,20 +112,20 @@ jobs:
           mkdir signed
           "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:STORE_PASS --key-pass env:KEY_PASS \
-            --out signed/daily-discipline.apk "$temp/aligned.apk"
-          "$tools/apksigner" verify --print-certs signed/daily-discipline.apk
+            --out signed/daily-ibadah.apk "$temp/aligned.apk"
+          "$tools/apksigner" verify --print-certs signed/daily-ibadah.apk
           jarsigner -keystore "$ks" -storepass:env STORE_PASS -keypass:env KEY_PASS \
-            -signedjar signed/daily-discipline.aab unsigned/app.aab "$KEY_ALIAS"
+            -signedjar signed/daily-ibadah.aab unsigned/app.aab "$KEY_ALIAS"
           jarsigner -verify -strict -keystore "$ks" -storepass:env STORE_PASS \
-            signed/daily-discipline.aab "$KEY_ALIAS"
+            signed/daily-ibadah.aab "$KEY_ALIAS"
           cd signed
-          sha256sum daily-discipline.apk daily-discipline.aab > SHA256SUMS
+          sha256sum daily-ibadah.apk daily-ibadah.aab > SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: signed-android-${{ inputs.version_code }}
           path: |
-            signed/daily-discipline.apk
-            signed/daily-discipline.aab
+            signed/daily-ibadah.apk
+            signed/daily-ibadah.aab
             signed/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
