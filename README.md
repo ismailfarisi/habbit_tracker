@@ -2,7 +2,7 @@
 
 *Build better habits. Strengthen your connection with Allah. Improve yourself, one day at a time.* The app encourages consistency, not perfection: a missed day is a day to begin again, and the coach suggests a lighter next step instead of guilt.
 
-A Flutter mobile app (Android and iOS) for waking early, the five prayers and any habit you want to build, plus tasks planned with AI. Everything is stored on the phone; the only network call is to OpenRouter, and only if you add your own key.
+A Flutter mobile app (Android and iOS) for waking early, the five prayers and any habit you want to build, plus tasks planned with AI. Records are stored on the phone. The AI coach uses OpenRouter with your own key; Quran translations and recitation, optional online voices, model downloads and the phone's own speech service and backup can also use the network. The [privacy policy](https://ismailfarisi.github.io/habbit_tracker/privacy.html) lists what each one sends.
 
 - **☀️ Wake up early.** Set a target time and a grace period. A loud full-screen alarm keeps ringing until you tap **I'm up**. An optional **wake challenge** (read a sentence aloud, or solve two maths problems) must be passed before the tap counts.
 - **🌙 Sleep.** A sleep goal gives you a bedtime (wake time minus sleep goal) and a wind-down reminder with a **Going to bed** button. The wake card shows how long you slept.

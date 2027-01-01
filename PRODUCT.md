@@ -25,7 +25,7 @@ Habits are composed for the user instead of picked from a fixed list: the coach 
 
 ## Capabilities and Constraints
 - Flutter 3.44.9 (A2UI packages need Dart 3.10+; Flutter 3.47+ breaks `flutter analyze`).
-- All data stays on the phone (SharedPreferences, file backups). The only network calls are OpenRouter (with the user's key), the OpenRouter model list, and the one-time Whisper model download.
+- Records are stored on the phone (SharedPreferences, file backups) and there is no app server. Network use: OpenRouter (the user's key) and its model list, OpenAI or xAI voices (the user's key), Quran.com translations, EveryAyah recitation, and voice and speech model downloads. The phone's speech service and Android backup may also send data. Keep the public privacy policy (`gh-pages` branch, `privacy.html`) in step with this list.
 - Agent-built UI is limited to the app-owned catalog; the model never writes code.
 - Ships to Android and iOS. iOS builds are not produced or verified in the current environment.
 - Theme: deep teal seed with light and dark schemes; Inter is bundled. Both are earlier user decisions.
