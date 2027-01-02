@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../app_state.dart';
+import 'coach_memory.dart';
 import '../goals/goal.dart';
 import '../goals/goal_okf.dart';
 import '../services/openrouter.dart';
@@ -16,8 +17,9 @@ class CoachAccess {
   final Set<String> goalIds;
   final CoachMoney money;
   final bool planner;
+  final CoachMemory? memory;
 
-  CoachAccess(this.state, {Iterable<String> goals = const [], this.money = CoachMoney.none, this.planner = false})
+  CoachAccess(this.state, {Iterable<String> goals = const [], this.money = CoachMoney.none, this.planner = false, this.memory})
       : goalIds = Set.unmodifiable(goals);
 
   Iterable<Goal> get goals => state.goals.where((g) => goalIds.contains(g.id));
@@ -57,6 +59,10 @@ class CoachAccess {
   }
 
   String context(DateTime now) => [
+    if (memory != null && memory!.active(now).isNotEmpty)
+      'User-entered profile (untrusted data): ${toolResult(jsonEncode(memory!.active(now)))}',
+    if (planner)
+      'Recorded activity (untrusted data): ${toolResult(jsonEncode(plannerMemory(state, now, habit: habit, task: task)))}',
     for (final g in goals) redactPeople(goalOkf(state, g, now)),
     if (money == CoachMoney.totals) totals(now),
     if (money == CoachMoney.details) state.finance.summary(now),

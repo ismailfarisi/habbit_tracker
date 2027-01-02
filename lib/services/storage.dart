@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../agent/habit_templates.dart';
+import '../agent/coach_memory.dart';
 import '../habits/habit.dart';
 import '../models.dart';
 import '../goals/goal.dart';
@@ -396,7 +397,16 @@ class Storage {
     }
   }
 
+  static const _coachKey = 'coach.profile.v1';
+
+  Future<CoachMemory> loadCoachMemory() async =>
+      CoachMemory.decode(await _secure.read(key: _coachKey));
+
+  Future<void> saveCoachMemory(CoachMemory memory) =>
+      saveSecret(_coachKey, memory.encode() ?? '');
+
   Future<void> clearAll() async {
+    await _secure.delete(key: _coachKey);
     if (!await prefs.clear()) throw StateError('Could not clear device data');
     // Record an empty habit list so saving new settings cannot trigger v1 migration.
     await saveHabits([]);

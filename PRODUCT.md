@@ -48,3 +48,17 @@ No testimonials, user counts, or store ratings exist; none may be invented.
 ## Accessibility & Inclusion
 - Arabic and English content (Hijri dates, Arabic prayer names, Arabic dictation); layouts must tolerate RTL text and long labels.
 - Respect system font scale and dark mode; touch targets 48dp (Android) / 44pt (iOS).
+
+## Coach memory
+
+In Chat, tap the OpenRouter sharing bar, then **Edit memory**. Save the profile locally, check **Coach memory**, preview it and tap **Done**. Choose **Planner and progress** separately for recent patterns. Goal and Money access remain independent. Changing scope starts fresh provider history. Opening another conversation or reloading resets the extra permissions.
+
+- The person owns four editable fields. Replacing a field supersedes the old value. The current priority stops entering profile context after 30 days and remains visible for correction. Clearing fields and saving or resetting device data deletes the stored values. App exports omit the secure profile. Chat transcripts may still contain information previously discussed.
+- The existing goal links identify related habits and tasks. The app applies chat permissions before building the planner summary. Each request recalculates the previous 7 and 30 complete local days from log dates. Counts describe recorded activity. Missing logs say nothing about whether someone prayed. The summary includes up to eight active habit titles and completion counts. The existing tools can retrieve more detail within scope.
+- No automatic extraction from private conversations, embeddings, external indexing service or background model calls. Do not grant tools based on profile content.
+
+### When to add search
+
+If users need to find past conversations, add an explicit search scope first. Index approved excerpts locally with SQLite FTS5, recording source message IDs, timestamps, goal IDs and deletion state. Apply access filters before ranking, show source links and remove index entries when sources change. Verify FTS5 availability on each mobile build. Evaluate Arabic and English recall, accidental disclosure, latency and battery cost before adding on-device embeddings. ObjectBox is a Flutter option for semantic retrieval if keyword search misses paraphrases.
+
+Design references: [NVIDIA Auto-Ontology](https://developer.nvidia.com/blog/ground-agents-in-business-context-with-nvidia-auto-ontology), [Hermes memory](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/memory.md), [OpenClaw memory](https://docs.openclaw.ai/concepts/memory), [SQLite FTS5](https://www.sqlite.org/fts5.html), [ObjectBox for Flutter](https://objectbox.io/on-device-vector-database-for-dart-flutter/).
