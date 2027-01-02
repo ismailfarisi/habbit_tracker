@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../agent/habit_templates.dart';
 import '../agent/coach_memory.dart';
+import '../agent/episode.dart';
 import '../habits/habit.dart';
 import '../models.dart';
 import '../goals/goal.dart';
@@ -405,7 +406,16 @@ class Storage {
   Future<void> saveCoachMemory(CoachMemory memory) =>
       saveSecret(_coachKey, memory.encode() ?? '');
 
+  static const _episodesKey = 'coach.episodes.v1';
+
+  Future<List<Episode>> loadEpisodes() async =>
+      Episode.decode(await _secure.read(key: _episodesKey));
+
+  Future<void> saveEpisodes(List<Episode> entries) =>
+      saveSecret(_episodesKey, entries.isEmpty ? '' : Episode.encode(entries));
+
   Future<void> clearAll() async {
+    await _secure.delete(key: _episodesKey);
     await _secure.delete(key: _coachKey);
     if (!await prefs.clear()) throw StateError('Could not clear device data');
     // Record an empty habit list so saving new settings cannot trigger v1 migration.
