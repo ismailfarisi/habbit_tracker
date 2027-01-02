@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../agent/coach_memory.dart';
+import '../agent/memory_insights.dart';
 
 class CoachMemoryEditor extends StatefulWidget {
   final CoachMemory memory;
+  final List<Proposal> proposals;
   final Future<void> Function(CoachMemory) save;
   const CoachMemoryEditor({
     super.key,
     required this.memory,
+    this.proposals = const [],
     required this.save,
   });
 
@@ -29,6 +32,47 @@ class _CoachMemoryEditorState extends State<CoachMemoryEditor> {
       field.dispose();
     }
     super.dispose();
+  }
+
+  final dismissed = <Proposal>{};
+
+  Future<void> review(Proposal proposal) async {
+    final field = fields[proposal.field]!;
+    final old = field.text.trim();
+    final chosen = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          old.isEmpty ? 'Use this suggestion?' : 'Replace the current value?',
+        ),
+        content: SingleChildScrollView(
+          child: Text(
+            [
+              proposal.field.label,
+              if (old.isNotEmpty) 'Current: $old',
+              'Suggested: ${proposal.value}',
+              'From your message: “${proposal.evidence}”',
+              'Chat updated ${MaterialLocalizations.of(context).formatMediumDate(proposal.updated.toLocal())}. This may be outdated. Only Save on device confirms a change.',
+            ].join('\n\n'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(old.isEmpty ? 'Use in form' : 'Replace in form'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || chosen != true) return;
+    setState(() {
+      field.text = proposal.value;
+      dismissed.add(proposal);
+    });
   }
 
   Future<void> save() async {
@@ -68,6 +112,34 @@ class _CoachMemoryEditorState extends State<CoachMemoryEditor> {
                 'Saved in secure storage on this device, outside app exports. Choose whether to share these fields with OpenRouter in each chat. Avoid secrets.',
               ),
               const SizedBox(height: 16),
+              if (widget.proposals.isNotEmpty)
+                ExpansionTile(
+                  title: const Text('Suggestions from your messages'),
+                  subtitle: const Text('On device · review before saving'),
+                  children: [
+                    for (final p in widget.proposals.where(
+                      (p) => !dismissed.contains(p),
+                    ))
+                      ListTile(
+                        title: Text(
+                          p.value,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          '${p.field.label} · ${p.mentions} mention(s)${widget.proposals.where((other) => other.field == p.field).length > 1 ? ' · Multiple options' : ''}',
+                        ),
+                        onTap: saving ? null : () => review(p),
+                        trailing: IconButton(
+                          tooltip: 'Hide for now',
+                          icon: const Icon(Icons.close),
+                          onPressed: saving
+                              ? null
+                              : () => setState(() => dismissed.add(p)),
+                        ),
+                      ),
+                  ],
+                ),
               for (final e in fields.entries)
                 TextField(
                   enabled: !saving,

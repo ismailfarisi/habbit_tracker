@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../app_state.dart';
 import '../logic/stats.dart';
 import '../models.dart';
+import 'recorded_patterns.dart';
 
 enum MemoryField {
   name('What should the coach call you?', 48),
@@ -85,6 +86,10 @@ Map<String, Object> plannerMemory(
   final logs = days.map(state.logFor).toList();
   final habits = state.trackedHabits.where((h) => habit(h.id));
   return {
+    'observations30Days': recordedPatterns(
+      logs,
+      state.settings.wakeTime.hour * 60 + state.settings.wakeTime.minute,
+    ),
     'through': dayKey(days.first),
     'window': 'Previous 7 and 30 complete local days, check-ins only',
     'wakeLogs': [

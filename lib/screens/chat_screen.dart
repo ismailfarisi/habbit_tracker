@@ -13,6 +13,10 @@ import '../app_state.dart';
 import '../goals/goal.dart';
 import '../agent/coach_access.dart';
 import '../agent/coach_memory.dart';
+import '../agent/conversation_search.dart';
+import '../agent/episode.dart';
+import '../agent/memory_insights.dart';
+import '../agent/semantic_query.dart';
 import '../widgets/coach_memory_editor.dart';
 import 'settings_screen.dart';
 import '../services/openrouter.dart';
@@ -542,25 +546,274 @@ class AgUiChat extends ChangeNotifier {
 }
 
 /// Past conversations: tap to reopen, or delete.
-class ChatHistoryScreen extends StatelessWidget {
+class ChatHistoryScreen extends StatefulWidget {
   final AgUiChat chat;
   const ChatHistoryScreen({super.key, required this.chat});
+
+  @override
+  State<ChatHistoryScreen> createState() => _ChatHistoryScreenState();
+}
+
+class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
+  AgUiChat get chat => widget.chat;
+  String query = '';
+  Timer? debounce;
+  List<Episode>? archive;
+  List<String> alternatives = [];
+  bool expanding = false;
+  bool writing = false;
+  int generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _readArchive();
+  }
+
+  Future<void> _readArchive() async {
+    try {
+      final entries = await chat.state.storage.loadEpisodes();
+      if (mounted && chat._active) setState(() => archive = entries);
+    } catch (_) {
+      if (mounted) _notice('Saved messages unavailable. Existing chats are still searchable.');
+    }
+  }
+
+  void _notice(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _saveArchive(List<Episode> next) async {
+    if (writing || !chat._active || archive == null) return;
+    if (next.length > Episode.limit) {
+      _notice('Remove a saved message before adding another.');
+      return;
+    }
+    setState(() => writing = true);
+    try {
+      await chat.state.storage.saveEpisodes(next);
+      if (mounted && chat._active) {
+        setState(() => archive = next);
+        _notice('Saved messages updated on this device.');
+      }
+    } catch (_) {
+      if (mounted) _notice('Could not update saved messages.');
+    } finally {
+      if (mounted) setState(() => writing = false);
+    }
+  }
+
+  Future<void> _expand() async {
+    final original = query;
+    final request = generation;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Find other wording?'),
+        content: SingleChildScrollView(
+          child: Text(
+            'Send only this query to OpenRouter for alternative phrases. Your chat archive stays here. Model charges may apply.\n\n$original',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Send query')),
+        ],
+      ),
+    );
+    if (!mounted || !chat._active || approved != true || request != generation) return;
+    setState(() => expanding = true);
+    try {
+      final terms = await expandQuery(OpenRouterClient(apiKey: chat.state.apiKey, model: chat.state.settings.model), original);
+      if (!mounted || request != generation || !chat._active) return;
+      setState(() => alternatives = terms);
+      if (terms.isEmpty) _notice('No alternatives found. Showing local results.');
+    } catch (_) {
+      if (mounted && request == generation) _notice('Could not expand query. Showing local results.');
+    } finally {
+      if (mounted) setState(() => expanding = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    debounce?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _review(RecallHit hit) async {
+    final current = chat.threadId;
+    final saved = archive?.where((e) => e.text == hit.text).firstOrNull;
+    final fromArchive = hit.threadId.isEmpty;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Your earlier message'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SelectableText(hit.text),
+              const SizedBox(height: 16),
+              if (saved != null) const Text('Saved separately on device. Forgetting removes the saved copy only.'),
+              if (saved == null && hit.text.length <= Episode.maxChars)
+                const Text(
+                  'Save keeps a separate private copy even after this chat is deleted or rotates out. Remove it in History.',
+                ),
+              const Text(
+                'Adding a copy saves it in the current draft. Review before sending. Deleting the original chat will leave the copy in place.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          if (archive != null && !writing && hit.text.length <= Episode.maxChars)
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'save'),
+              child: Text(saved == null ? 'Save for later' : 'Forget saved copy'),
+            ),
+          if (!fromArchive) TextButton(onPressed: () => Navigator.pop(context, 'open'), child: const Text('Open chat')),
+          FilledButton(onPressed: () => Navigator.pop(context, 'add'), child: const Text('Add to draft')),
+        ],
+      ),
+    );
+    if (!mounted || action == null || !chat._active || chat.busy || chat.threadId != current) return;
+    final source = chat.threads.where((th) => th.id == hit.threadId).firstOrNull;
+    if (fromArchive) {
+      if (saved == null || archive?.contains(saved) != true) return;
+    } else {
+      if (source == null || hit.index >= source.messages.length) return;
+      final message = source.messages[hit.index];
+      if (message['role'] != 'user' || message['content'] != hit.text) return;
+    }
+    if (action == 'save') {
+      if (saved == null) {
+        await _saveArchive([Episode(hit.text, hit.updated, DateTime.now()), ...archive!]);
+      } else {
+        await _saveArchive([...archive!]..remove(saved));
+      }
+      return;
+    }
+    if (action == 'open') {
+      chat.open(hit.threadId);
+    } else {
+      final quote = 'Earlier message for context only: ${jsonEncode(hit.text)}';
+      chat.setDraft(chat.draft.isEmpty ? quote : '${chat.draft}\n\n$quote');
+    }
+    Navigator.pop(context);
+  }
+
+  Widget _results() {
+    final results = searchConversations(
+      [
+        for (final t in chat.threads) (threadId: t.id, updated: t.updatedAt, messages: t.messages),
+        for (final e in archive ?? const <Episode>[])
+          (
+            threadId: '',
+            updated: e.updated,
+            messages: <Map<String, dynamic>>[
+              {'role': 'user', 'content': e.text},
+            ],
+          ),
+      ],
+      query,
+      expansions: alternatives,
+    );
+    if (results.isEmpty) return const Center(child: Text('No matching messages from you.'));
+    return ListView.builder(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: results.length,
+      itemBuilder: (context, i) {
+        final hit = results[i];
+        final thread = chat.threads.where((th) => th.id == hit.threadId).firstOrNull;
+        return ListTile(
+          leading: const Icon(Icons.history),
+          title: Text(hit.text, maxLines: 3, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            '${thread?.title ?? 'Saved message'} · Updated ${DateFormat.yMMMd().format(hit.updated)}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onTap: () => _review(hit),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Chat history')),
+      appBar: AppBar(
+        title: const Text('Chat history'),
+        actions: [
+          if (query.isNotEmpty && query.length <= 300 && chat.state.apiKey.isNotEmpty)
+            IconButton(
+              tooltip: 'Find other wording with OpenRouter',
+              onPressed: expanding ? null : _expand,
+              icon: const Icon(Icons.auto_awesome_outlined),
+            ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(68),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: SearchBar(
+              hintText: 'Search your messages on device',
+              leading: const Icon(Icons.search),
+              onChanged: (text) {
+                generation++;
+                debounce?.cancel();
+                debounce = Timer(
+                  const Duration(milliseconds: 220),
+                  () => setState(() {
+                    query = text.trim();
+                    alternatives = [];
+                  }),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
       body: ListenableBuilder(
         listenable: chat,
         builder: (context, _) {
-          if (chat.threads.isEmpty) {
+          if (!chat._active) return const SizedBox.shrink();
+          if (query.isNotEmpty) {
+            return Column(
+              children: [
+                if (expanding) const LinearProgressIndicator(),
+                if (alternatives.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text('Also searching: ${alternatives.join(" · ")}', maxLines: 3, overflow: TextOverflow.ellipsis),
+                  ),
+                Expanded(child: _results()),
+              ],
+            );
+          }
+          if (chat.threads.isEmpty && (archive?.isEmpty ?? true)) {
             return Center(
               child: Text('No past chats yet.', style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant)),
             );
           }
           return ListView(
             children: [
+              if (archive?.isNotEmpty == true)
+                ExpansionTile(
+                  title: Text('Saved messages (${archive!.length})'),
+                  subtitle: const Text('Private copies on this device'),
+                  children: [
+                    for (final e in archive!)
+                      ListTile(
+                        title: Text(e.text, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Text('Saved ${DateFormat.yMMMd().format(e.saved)}'),
+                        onTap: () => _review((threadId: '', updated: e.updated, index: 0, text: e.text)),
+                      ),
+                  ],
+                ),
               for (final th in chat.threads)
                 ListTile(
                   key: ValueKey('thread-${th.id}'),
@@ -756,7 +1009,9 @@ class _ChatScreenState extends State<ChatScreen> {
               onChanged: stored!.active(DateTime.now()).isEmpty ? null : (v) => change(() => useMemory = v == true)),
             TextButton(onPressed: () async {
               final edited = await Navigator.push<CoachMemory>(context, MaterialPageRoute(
-                builder: (_) => CoachMemoryEditor(memory: stored!, save: (next) async {
+                builder: (_) => CoachMemoryEditor(memory: stored!,
+                proposals:suggestions(chat.threads.map((t)=>(threadId:t.id,updated:t.updatedAt,messages:t.messages)),stored!),
+                save: (next) async {
                   if (!chat._active || chat.busy) throw StateError('Chat changed');
                   await state.storage.saveCoachMemory(next);
                   // Immediately revoke the old snapshot even if the sheet is dismissed.
@@ -771,7 +1026,7 @@ class _ChatScreenState extends State<ChatScreen> {
             }, child: const Text('Edit memory')),
           ],
           CheckboxListTile(value: planner, title: const Text('Planner and progress'),
-            subtitle: const Text('Unlinked tasks and habits, notes, history, wake and prayer schedule, and 7/30-day activity summaries.'),
+            subtitle: const Text('Unlinked tasks and habits, notes, history, wake and prayer schedule, and 7/30-day patterns including wake and prayer timing.'),
             onChanged: (v) => change(() => planner = v == true)),
           CheckboxListTile(value: money != CoachMoney.none, title: const Text('Redacted Money summary'),
             subtitle: const Text('Monthly income, spending, savings and sadaqah totals.'),
