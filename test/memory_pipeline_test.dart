@@ -128,7 +128,7 @@ void main() {
       await s.storage.clearAll();
       expect(await s.storage.loadEpisodes(), isEmpty);
       expect(
-        () => Episode.encode(List.filled(81, copy)),
+        () => Episode.encode(List.filled(Episode.limit + 1, copy)),
         throwsFormatException,
       );
     },

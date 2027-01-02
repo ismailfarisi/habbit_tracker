@@ -6,6 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../agent/habit_templates.dart';
 import '../agent/coach_memory.dart';
 import '../agent/episode.dart';
+import 'memory_vault.dart';
+import 'memory_policy.dart';
+import 'memory_digest.dart';
+import 'dart:async';
 import '../habits/habit.dart';
 import '../models.dart';
 import '../goals/goal.dart';
@@ -406,16 +410,30 @@ class Storage {
   Future<void> saveCoachMemory(CoachMemory memory) =>
       saveSecret(_coachKey, memory.encode() ?? '');
 
-  static const _episodesKey = 'coach.episodes.v1';
-
-  Future<List<Episode>> loadEpisodes() async =>
-      Episode.decode(await _secure.read(key: _episodesKey));
-
-  Future<void> saveEpisodes(List<Episode> entries) =>
-      saveSecret(_episodesKey, entries.isEmpty ? '' : Episode.encode(entries));
+  final vault = MemoryVault();
+  final digests=DigestCache();
+  Future<void> refreshDigest()async{
+    try{
+      final entries=await vault.load();
+      await digests.refresh(entries,DateTime.now());
+    }catch(_){digests.invalidate();}
+  }
+  Future<void> captureEpisodes(List<Episode> entries)async{
+    await vault.append(entries);
+    digests.invalidate();
+    unawaited(refreshDigest());
+  }
+  Future<List<Episode>> loadEpisodes() => vault.load();
+  Future<void> saveEpisodes(List<Episode> entries) async{
+    await vault.replace(entries);
+    digests.invalidate();
+    unawaited(digests.refresh(entries,DateTime.now()));
+  }
 
   Future<void> clearAll() async {
-    await _secure.delete(key: _episodesKey);
+    await MemoryPolicy.clear();
+    await vault.clear();
+    digests.invalidate();
     await _secure.delete(key: _coachKey);
     if (!await prefs.clear()) throw StateError('Could not clear device data');
     // Record an empty habit list so saving new settings cannot trigger v1 migration.

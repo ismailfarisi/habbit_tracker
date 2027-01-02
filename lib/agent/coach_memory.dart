@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../logic/stats.dart';
 import '../models.dart';
 import 'recorded_patterns.dart';
+import 'temporal_memory.dart';
 
 enum MemoryField {
   name('What should the coach call you?', 48),
@@ -86,6 +87,19 @@ Map<String, Object> plannerMemory(
   final logs = days.map(state.logFor).toList();
   final habits = state.trackedHabits.where((h) => habit(h.id));
   return {
+    'paired90DaysAssociationsOnly': associations(
+      state.logs,
+      now,
+      (state.settings.sleepHours * 60).round(),
+      [
+        for (final h in habits.take(12))
+          (
+            id: h.id,
+            title: String.fromCharCodes(h.title.runes.take(60)),
+            done: (DateTime d) => habitDoneOn(state.logs, h, d),
+          ),
+      ],
+    ),
     'observations30Days': recordedPatterns(
       logs,
       state.settings.wakeTime.hour * 60 + state.settings.wakeTime.minute,
