@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
+import '../services/memory_policy.dart';
+import '../services/memory_digest.dart';
 
 import 'package:ag_ui/ag_ui.dart' as agui;
 import 'package:flutter/material.dart';
@@ -135,6 +138,19 @@ class AgUiChat extends ChangeNotifier {
   bool _replyOnly = false;
   int _providerStart = 0;
   bool _disposed = false;
+  String? captureNotice;
+  MemoryPolicy? _inherited;
+  CoachAccess _defaults(){
+    _inherited = goalId == null ? state.activeMemory : null;
+    return CoachAccess(state,goals:[?goalId],memory:_inherited?.profile);
+  }
+  void _checkConsent(){
+    if(_inherited?.profile!=null && !identical(_inherited,state.activeMemory)){
+      _providerStart=history.length;
+      access=CoachAccess(state,goals:[?goalId]);
+      _inherited=null;
+    }
+  }
   late CoachAccess access;
   final int _generation;
 
@@ -143,6 +159,7 @@ class AgUiChat extends ChangeNotifier {
   String get sharedLabel => [
     'This chat',
     if (access.memory != null) 'coach memory',
+    if (state.activeMemory.capture && goalId==null && access.goalIds.isEmpty && access.money==CoachMoney.none) 'local capture',
     ...access.goals.map((g) => g.title),
     if (access.planner) 'planner',
     if (access.money == CoachMoney.totals) 'Money totals',
@@ -155,7 +172,7 @@ class AgUiChat extends ChangeNotifier {
   late final agent = LocalAgUiAgent(state, client: client);
 
   AgUiChat(this.state, {this.client}) : _generation = state.dataGeneration {
-    access = CoachAccess(state);
+    access = _defaults();
     _load();
   }
 
@@ -179,6 +196,7 @@ class AgUiChat extends ChangeNotifier {
       return;
     }
     _providerStart = history.length;
+    _inherited = identical(memory,state.activeMemory.profile) ? state.activeMemory : null;
     access = CoachAccess(state, money: money, planner: planner, goals: ids, memory: memory);
     for (final it in items) {
       it.actionable = false;
@@ -205,7 +223,8 @@ class AgUiChat extends ChangeNotifier {
     items.clear();
     threadId = id;
     this.goalId = goalId;
-    access = CoachAccess(state, goals: [ ?goalId ]);
+    captureNotice = null;
+    access = _defaults();
     _providerStart = 0;
     draft = '';
     failure = null;
@@ -269,6 +288,10 @@ class AgUiChat extends ChangeNotifier {
 
   Future<void> send(String text, {String? display, ReviewChanges? review}) async {
     if (!_active || busy || text.trim().isEmpty) return;
+    _checkConsent();
+    final policy = state.activeMemory;
+    final model = state.settings.model;
+    captureNotice = null;
     final key = state.apiKey;
     draft = text;
     if (key.trim().isEmpty) {
@@ -296,7 +319,7 @@ class AgUiChat extends ChangeNotifier {
     failure = null;
     final scope = access;
     void checkActive() {
-      if (!_active || state.apiKey != key || !identical(scope, access)) {
+      if (!_active || state.apiKey != key || model!=state.settings.model || !identical(scope, access)) {
         throw StateError('Chat access changed. Review the draft before sending again.');
       }
     }
@@ -354,6 +377,18 @@ class AgUiChat extends ChangeNotifier {
     }
     if (!_active) return;
     copyNewMessages();
+    if(error==null && !continuing && display==null && goalId==null && scope.goalIds.isEmpty &&
+        scope.money==CoachMoney.none && policy.capture && identical(policy,state.activeMemory)){
+      final now=DateTime.now();
+      final entries=extractStatements(text).map((s)=>Episode(s,now,now)).toList();
+      if(entries.isNotEmpty){
+        try{
+          await state.storage.captureEpisodes(entries);
+          captureNotice='Saved locally · Review in History';
+        }catch(_){captureNotice='Could not save memory · Check History';}
+        if(!_active)return;
+      }
+    }
     busy = false;
     for (final it in items) {
       it.running = false;
@@ -467,7 +502,7 @@ class AgUiChat extends ChangeNotifier {
     draft = th.draft;
     failure = th.failure;
     _replyOnly = th.replyOnly;
-    access = CoachAccess(state, goals: [ ?goalId ]);
+    access = _defaults();
     _restore(th.messages);
     _providerStart = (th.providerStart ?? history.length).clamp(0, history.length);
     // A process can stop between a tool call and its result. Keep incomplete
@@ -559,6 +594,38 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
   String query = '';
   Timer? debounce;
   List<Episode>? archive;
+  int shown=30;
+  Future<List<RecallHit>>? draftMatches;
+  void _suggest(List<Episode> entries){
+    final draft=chat.draft.trim();
+    if(draft.isEmpty||draft.length>600||entries.isEmpty||!chat.state.activeMemory.capture||chat.goalId!=null||chat.access.goalIds.isNotEmpty||chat.access.money!=CoachMoney.none){
+      draftMatches=null;
+      return;
+    }
+    draftMatches=_searchSnapshot([
+      for(final e in entries)(threadId:'',updated:e.updated,messages:<Map<String,dynamic>>[{'role':'user','content':e.text}]),
+    ],draft,[]);
+  }
+  MemoryDigest? digest;
+  Future<List<RecallHit>>? search;
+  void _find(){
+    if(query.isEmpty){search=null;return;}
+    final sources=<RecallSource>[
+      for(final t in chat.threads)(threadId:t.id,updated:t.updatedAt,messages:t.messages),
+      for(final e in archive??const <Episode>[])(threadId:'',updated:e.updated,messages:<Map<String,dynamic>>[{'role':'user','content':e.text}]),
+    ];
+    search=_searchSnapshot(sources,query,alternatives);
+  }
+  static Future<List<RecallHit>> _searchSnapshot(List<RecallSource> sources,String text,List<String> alternatives)async{
+    if(sources.fold<int>(0,(n,s)=>n+s.messages.length)<100)return hybridSearch(sources,text,alternatives);
+    return Isolate.run(()=>hybridSearch(sources,text,alternatives));
+  }
+  Future<void> _showArchive(List<Episode> entries)async{
+    if(!mounted||!chat._active)return;
+    setState((){archive=entries;digest=null;_find();_suggest(entries);});
+    final result=await chat.state.storage.digests.refresh(entries, DateTime.now());
+    if(mounted&&chat._active&&identical(archive,entries))setState(()=>digest=result);
+  }
   List<String> alternatives = [];
   bool expanding = false;
   bool writing = false;
@@ -573,7 +640,7 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
   Future<void> _readArchive() async {
     try {
       final entries = await chat.state.storage.loadEpisodes();
-      if (mounted && chat._active) setState(() => archive = entries);
+      await _showArchive(entries);
     } catch (_) {
       if (mounted) _notice('Saved messages unavailable. Existing chats are still searchable.');
     }
@@ -593,7 +660,8 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
     try {
       await chat.state.storage.saveEpisodes(next);
       if (mounted && chat._active) {
-        setState(() => archive = next);
+        await _showArchive(next);
+        if(!mounted)return;
         _notice('Saved messages updated on this device.');
       }
     } catch (_) {
@@ -626,7 +694,7 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
     try {
       final terms = await expandQuery(OpenRouterClient(apiKey: chat.state.apiKey, model: chat.state.settings.model), original);
       if (!mounted || request != generation || !chat._active) return;
-      setState(() => alternatives = terms);
+      setState(() {alternatives = terms;_find();});
       if (terms.isEmpty) _notice('No alternatives found. Showing local results.');
     } catch (_) {
       if (mounted && request == generation) _notice('Could not expand query. Showing local results.');
@@ -655,7 +723,7 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
             children: [
               SelectableText(hit.text),
               const SizedBox(height: 16),
-              if (saved != null) const Text('Saved separately on device. Forgetting removes the saved copy only.'),
+              if (saved != null) const Text('Saved separately on device. Forgetting removes matching saved copies only.'),
               if (saved == null && hit.text.length <= Episode.maxChars)
                 const Text(
                   'Save keeps a separate private copy even after this chat is deleted or rotates out. Remove it in History.',
@@ -691,7 +759,7 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
       if (saved == null) {
         await _saveArchive([Episode(hit.text, hit.updated, DateTime.now()), ...archive!]);
       } else {
-        await _saveArchive([...archive!]..remove(saved));
+        await _saveArchive(archive!.where((e)=>e.text!=saved.text).toList());
       }
       return;
     }
@@ -705,21 +773,15 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
   }
 
   Widget _results() {
-    final results = searchConversations(
-      [
-        for (final t in chat.threads) (threadId: t.id, updated: t.updatedAt, messages: t.messages),
-        for (final e in archive ?? const <Episode>[])
-          (
-            threadId: '',
-            updated: e.updated,
-            messages: <Map<String, dynamic>>[
-              {'role': 'user', 'content': e.text},
-            ],
-          ),
-      ],
-      query,
-      expansions: alternatives,
-    );
+    return FutureBuilder<List<RecallHit>>(
+      key: ObjectKey(search),future:search,builder:(context,snapshot){
+        if(snapshot.hasError)return const Center(child:Text('Search unavailable. Try again.'));
+        if(!snapshot.hasData)return const Center(child:CircularProgressIndicator());
+        return _matches(snapshot.data!);
+      });
+  }
+
+  Widget _matches(List<RecallHit> results){
     if (results.isEmpty) return const Center(child: Text('No matching messages from you.'));
     return ListView.builder(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -770,6 +832,7 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
                   () => setState(() {
                     query = text.trim();
                     alternatives = [];
+                    _find();
                   }),
                 );
               },
@@ -801,17 +864,34 @@ class _ChatHistoryScreenState extends State<ChatHistoryScreen> {
           }
           return ListView(
             children: [
+              if (draftMatches!=null)
+                FutureBuilder<List<RecallHit>>(key:ObjectKey(draftMatches),future:draftMatches,builder:(context,snapshot){
+                  final matches=snapshot.data;
+                  if(matches==null||matches.isEmpty)return const SizedBox.shrink();
+                  return ExpansionTile(title:const Text('Related to your draft'),subtitle:const Text('Local matches · tap to review before sharing'),children:[
+                    for(final hit in matches.take(3))ListTile(title:Text(hit.text,maxLines:3,overflow:TextOverflow.ellipsis),onTap:()=>_review(hit)),
+                  ]);
+                }),
+              if (digest case final summary?)
+                if(summary.changes.isNotEmpty || summary.periods.isNotEmpty)
+                  ExpansionTile(title:const Text('Memory timeline'),subtitle:const Text('Local summaries · statement dates use chat updates'),children:[
+                    for(final line in summary.periods)ListTile(title:Text(line)),
+                    for(final edge in summary.changes)ListTile(title:Text('${edge.relation} · ${edge.value}'),
+                      subtitle:Text('${DateFormat.yMMMd().format(edge.from)} · ${edge.mentions} mention(s)${edge.until==null?'':' · another value on ${DateFormat.yMMMd().format(edge.until!)}'}')),
+                  ]),
               if (archive?.isNotEmpty == true)
                 ExpansionTile(
                   title: Text('Saved messages (${archive!.length})'),
                   subtitle: const Text('Private copies on this device'),
                   children: [
-                    for (final e in archive!)
+                    for (final e in archive!.take(shown))
                       ListTile(
                         title: Text(e.text, maxLines: 2, overflow: TextOverflow.ellipsis),
                         subtitle: Text('Saved ${DateFormat.yMMMd().format(e.saved)}'),
                         onTap: () => _review((threadId: '', updated: e.updated, index: 0, text: e.text)),
                       ),
+                    if(shown<archive!.length)
+                      TextButton(onPressed:()=>setState(()=>shown+=30),child:const Text('Show more')),
                   ],
                 ),
               for (final th in chat.threads)
@@ -981,7 +1061,13 @@ class _ChatScreenState extends State<ChatScreen> {
       // Never overwrite an unreadable profile or block unrelated sharing.
     }
     if (!mounted || !chat._active || chat.busy) return;
+    chat._checkConsent();
     var useMemory = chat.access.memory != null && stored != null;
+    var always = state.activeMemory.profile != null;
+    var capture = state.activeMemory.capture;
+    var saving = false;
+    String? saveError;
+
     var money = chat.access.money;
     var planner = chat.access.planner;
     final ids = {...chat.access.goalIds};
@@ -993,7 +1079,8 @@ class _ChatScreenState extends State<ChatScreen> {
         final changed = memory?.encode() != chat.access.memory?.encode() || money != chat.access.money || planner != chat.access.planner ||
             ids.length != chat.access.goalIds.length || !ids.containsAll(chat.access.goalIds);
         final sharedHistory = chat.history.skip(changed ? chat.history.length : chat._providerStart).toList();
-        return SafeArea(child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
+        return SafeArea(child: Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Flexible(child:ListView(shrinkWrap:true,padding:const EdgeInsets.all(16),children:[
           Text('Shared with OpenRouter', style: Theme.of(context).textTheme.titleLarge),
           const Text('Send shares your draft and the selected context. Changes to records need your approval.'),
           if (sharedHistory.isNotEmpty)
@@ -1005,14 +1092,33 @@ class _ChatScreenState extends State<ChatScreen> {
             const ListTile(title: Text('Coach memory unavailable'), subtitle: Text('Could not read secure storage.'))
           else ...[
             CheckboxListTile(value: useMemory, title: const Text('Coach memory'),
-              subtitle: const Text('Saved profile and preferences for this chat. Sharing resets when you leave the conversation.'),
+              subtitle: const Text('Send approved profile fields with this chat.'),
               onChanged: stored!.active(DateTime.now()).isEmpty ? null : (v) => change(() => useMemory = v == true)),
+            if(state.apiKey.isNotEmpty)...[
+              CheckboxListTile(value:always,title:const Text('Remember profile sharing'),
+                subtitle:const Text('Include approved fields in future general chats on this model. Editing your profile turns this off.'),
+                onChanged:stored!.active(DateTime.now()).isEmpty && !always?null:(v)=>change((){always=v==true;useMemory=always;})),
+              CheckboxListTile(value:capture,title:const Text('Automatically save personal statements'),
+                subtitle:const Text('Keep detected statements from future general chats on this device, even after chat deletion. Review and forget them in History. Profile changes still require approval.'),
+                onChanged:(v)=>change(()=>capture=v==true)),
+            ],
             TextButton(onPressed: () async {
+              final episodes=await state.storage.loadEpisodes().catchError((_) => <Episode>[]);
+              if(!context.mounted||!chat._active||chat.busy)return;
+              final known={for(final t in chat.threads)for(final m in t.messages)if(m['role']=='user')m['content']};
               final edited = await Navigator.push<CoachMemory>(context, MaterialPageRoute(
                 builder: (_) => CoachMemoryEditor(memory: stored!,
-                proposals:suggestions(chat.threads.map((t)=>(threadId:t.id,updated:t.updatedAt,messages:t.messages)),stored!),
+                proposals:suggestions([
+                   for(final t in chat.threads)(threadId:t.id,updated:t.updatedAt,messages:t.messages),
+                   for(final e in episodes.take(500))if(!known.contains(e.text))
+                    (threadId:'',updated:e.updated,messages:<Map<String,dynamic>>[{'role':'user','content':e.text}])
+                ],stored!),
                 save: (next) async {
                   if (!chat._active || chat.busy) throw StateError('Chat changed');
+                  if(state.activeMemory.profile!=null){
+                    state.memoryPolicy=await MemoryPolicy.save(state.apiKey,state.settings.model,capture:state.activeMemory.capture);
+                  }
+                  if(!chat._active)throw StateError("Chat changed");
                   await state.storage.saveCoachMemory(next);
                   // Immediately revoke the old snapshot even if the sheet is dismissed.
                   if (chat.access.memory != null) {
@@ -1021,12 +1127,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 }),
               ));
               if (edited != null && context.mounted) {
-                change(() { stored = edited; useMemory = false; });
+                change(() { stored = edited; useMemory = false; always=false; });
               }
             }, child: const Text('Edit memory')),
           ],
           CheckboxListTile(value: planner, title: const Text('Planner and progress'),
-            subtitle: const Text('Unlinked tasks and habits, notes, history, wake and prayer schedule, and 7/30-day patterns including wake and prayer timing.'),
+            subtitle: const Text('Unlinked tasks and habits, notes, history, wake and prayer schedule, and timing trends including 90-day sleep associations.'),
             onChanged: (v) => change(() => planner = v == true)),
           CheckboxListTile(value: money != CoachMoney.none, title: const Text('Redacted Money summary'),
             subtitle: const Text('Monthly income, spending, savings and sadaqah totals.'),
@@ -1044,10 +1150,25 @@ class _ChatScreenState extends State<ChatScreen> {
               if (planner) SelectableText(plannerContext(state.settings, DateTime.now())),
               if (useMemory || planner || ids.isNotEmpty || money != CoachMoney.none) SelectableText(preview.context(DateTime.now())),
             ]),
-          FilledButton(onPressed: () {
-            chat.share(money: money, planner: planner, otherGoals: ids, memory: changed ? memory : chat.access.memory);
+          ])),
+          if(saveError!=null)Text(saveError!),
+          Padding(padding:const EdgeInsets.fromLTRB(16,6,16,10),child:
+          FilledButton(onPressed: saving?null:() async {
+            if(always!=(state.activeMemory.profile!=null)||capture!=state.activeMemory.capture){
+              change(()=>saving=true);
+              try{
+                final policy=await MemoryPolicy.save(state.apiKey,state.settings.model,capture:capture,profile:always?stored:null);
+                if(!chat._active){await MemoryPolicy.clear();return;}
+                state.memoryPolicy=policy;
+              }catch(_){
+                if(context.mounted)change((){saving=false;saveError='Could not save consent. Please try again.';});
+                return;
+              }
+            }
+            if(!context.mounted)return;
+            chat.share(money: money, planner: planner, otherGoals: ids, memory: always && useMemory ? state.activeMemory.profile : changed ? memory : chat.access.memory);
             Navigator.pop(context);
-          }, child: const Text('Done')),
+          }, child: const Text('Done'))),
         ]));
       }),
     );
@@ -1096,6 +1217,8 @@ class _ChatScreenState extends State<ChatScreen> {
                     onChoose: _insertPrompt,
                   ),
                 for (final it in _chat.items) _ItemView(chat: _chat, item: it),
+                if(_chat.captureNotice case final notice?)
+                  TextButton(onPressed:_openHistory,child:Text(notice)),
                 if (_chat.failure case final error?)
                   ListTile(contentPadding: EdgeInsets.zero, title: Text(error), subtitle: Wrap(spacing: 8, children: [
                     TextButton(onPressed: offline || _chat.busy ? null : _send,

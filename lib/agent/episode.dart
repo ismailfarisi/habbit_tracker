@@ -8,7 +8,7 @@ class Episode {
   final DateTime saved;
   const Episode(this.text, this.updated, this.saved);
 
-  static const limit = 80;
+  static const limit = 5000;
   static const maxChars = 1500;
   static List<Episode> decode(String? raw) {
     if (raw == null) return [];

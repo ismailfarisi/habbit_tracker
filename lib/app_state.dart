@@ -12,6 +12,7 @@ import 'services/home_widget_service.dart';
 import 'services/notification_service.dart';
 import 'services/reminders.dart';
 import 'services/storage.dart';
+import 'services/memory_policy.dart';
 import 'services/task_tools.dart';
 import 'services/tts.dart';
 import 'services/voice_input.dart';
@@ -50,6 +51,8 @@ class AppState extends ChangeNotifier implements TaskBackend {
   /// Invalidates conversations and routes that were built with replaced data.
   int dataGeneration = 0;
   String apiKey = '';
+  MemoryPolicy memoryPolicy = const MemoryPolicy.off();
+  MemoryPolicy get activeMemory => memoryPolicy.applies(apiKey, settings.model) ? memoryPolicy : const MemoryPolicy.off();
 
   /// Keys for OpenAI / xAI (Grok) voices; separate from the OpenRouter key.
   String openaiKey = '';
@@ -79,6 +82,8 @@ class AppState extends ChangeNotifier implements TaskBackend {
         ? storage.loadFinance()
         : Finance(currency: currencyForLocale(ui.PlatformDispatcher.instance.locale.toString()));
     s.apiKey = await storage.loadApiKey();
+    s.memoryPolicy = await MemoryPolicy.load(s.apiKey,s.settings.model,storage.loadCoachMemory);
+    if(s.activeMemory.capture)unawaited(storage.refreshDigest());
     s.openaiKey = await storage.loadSecret(Storage.openaiKeyName);
     s.xaiKey = await storage.loadSecret(Storage.xaiKeyName);
     voiceSettings = () => s.settings;
@@ -128,6 +133,7 @@ class AppState extends ChangeNotifier implements TaskBackend {
   /// Pick up changes made by the background notification isolate.
   Future<void> refreshFromDisk() async {
     await storage.reload();
+    if(activeMemory.capture)unawaited(storage.refreshDigest());
     logs = storage.loadLogs();
     tasks = storage.loadTasks();
     habits = storage.loadHabits();
@@ -589,6 +595,10 @@ class AppState extends ChangeNotifier implements TaskBackend {
   }
 
   Future<void> setApiKey(String key) async {
+    if (apiKey != key.trim()) {
+      memoryPolicy = const MemoryPolicy.off();
+      await MemoryPolicy.clear();
+    }
     apiKey = key.trim();
     notifyListeners();
     await storage.saveApiKey(apiKey);
@@ -609,6 +619,7 @@ class AppState extends ChangeNotifier implements TaskBackend {
         replacing = true;
         _invalidateDataViews();
       }, beforeCommit: () async {
+        await MemoryPolicy.clear();
         _readRestoredData();
         await _reschedule();
       });
@@ -663,6 +674,7 @@ class AppState extends ChangeNotifier implements TaskBackend {
   }
 
   void _invalidateDataViews() {
+    memoryPolicy = const MemoryPolicy.off();
     dataGeneration++;
     requestedHabit.value = null;
     requestedTab.value = null;

@@ -1,3 +1,5 @@
+import 'semantic_index.dart';
+
 /// A temporary view of a saved message. Never persist a second search index.
 typedef RecallSource = ({
   String threadId,
@@ -160,4 +162,44 @@ Set<String> _concepts(String text) {
       .split(' ')
       .where((w) => w.isNotEmpty && !_ignore.contains(w))
       .toSet();
+}
+
+/// Search a bounded snapshot. A vector hit never bypasses role filtering.
+List<RecallHit> hybridSearch(
+  List<RecallSource> sources,
+  String query,
+  List<String> expansions,
+) {
+  final lexical = searchConversations(sources, query, expansions: expansions);
+  if (lexical.length >= 30 || query.trim().isEmpty) return lexical;
+  final messages = <RecallHit>[];
+  for (final source in sources) {
+    for (final (i, m) in source.messages.indexed) {
+      final text = m['content'];
+      if (m['role'] == 'user' && text is String) {
+        messages.add((
+          threadId: source.threadId,
+          updated: source.updated,
+          index: i,
+          text: text,
+        ));
+      }
+    }
+  }
+  final seen = lexical.map((h) => h.text).toSet();
+  final combined = [...lexical];
+  try {
+    final index = SemanticIndex(messages.map((m) => m.text));
+    try {
+      for (final id in index.nearest(query)) {
+        if (seen.add(messages[id].text)) combined.add(messages[id]);
+      }
+    } finally {
+      index.dispose();
+    }
+  } catch (_) {
+    // Exact search remains available on hosts missing the native library.
+    return lexical;
+  }
+  return combined.take(30).toList();
 }
